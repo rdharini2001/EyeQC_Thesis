@@ -1,21 +1,21 @@
 #!/usr/bin/env python3
-"""
-Build the EyeQC master table: scalar quality axes (Qclassic01_norm,
-EyeCLIP_Q_norm, EyeQC_metrics_norm, EyeQC_composite) and profile modules
-(EyeQC_optics/fov/color/artifacts/semantic), all fit on the training split
-only and applied unchanged to val/test (thesis Sections 3.4-3.5).
+"""Build the EyeQC master table.
 
-Inputs:
-    --metrics-csv  : output of preprocessing/extract_metrics.py
-                     (dataset, image_id, image_path, <handcrafted metrics>)
-    --emb-csv      : EyeCLIP image embeddings (image_path, emb_0..emb_D)
-    --out-dir      : where splits_global.csv, eyeqc_master_modules.csv,
-                     eyeqc_selected_metrics_global.json and
-                     eyeqc_metric_weights_global.json are written
+Handcrafted metrics and EyeCLIP embeddings are combined into four scalar quality axes
+(Qclassic01_norm, EyeCLIP_Q_norm, EyeQC_metrics_norm and the composite EyeQC score) and five
+profile modules (optics, field of view, colour, artifacts and semantic). Every transform is
+fitted on the training split and applied unchanged to validation and test images
+(thesis Sections 3.4-3.5).
 
-If a subject/participant ID column is present (subject_id, eid,
-participant_id, patient_id, person_id) splits are grouped so no subject
-appears in more than one split; otherwise splits are per-image.
+Arguments:
+    --metrics-csv  output of preprocessing/extract_metrics.py
+    --emb-csv      EyeCLIP image embeddings (image_path, emb_0 ... emb_D)
+    --out-dir      destination for splits_global.csv, eyeqc_master_modules.csv,
+                   eyeqc_selected_metrics_global.json and eyeqc_metric_weights_global.json
+
+When a participant column is present (subject_id, eid, participant_id, patient_id or person_id),
+splits are grouped so that no participant appears in more than one split. Otherwise images are
+split individually.
 """
 
 import argparse
@@ -52,12 +52,22 @@ SUBJECT_COL_CANDIDATES = [
 
 def get_metric_cols_for_q(columns):
     base = [
-        "intensity_mean", "intensity_std", "rms_contrast",
-        "illumination_nonuniformity", "radial_vignetting",
-        "tenengrad", "laplacian_var", "edge_density",
-        "saturation_fraction", "r_mean", "g_mean", "b_mean",
-        "color_cast_rg", "color_cast_rb",
-        "fundus_fill_ratio", "dark_border_ratio",
+        "intensity_mean",
+        "intensity_std",
+        "rms_contrast",
+        "illumination_nonuniformity",
+        "radial_vignetting",
+        "tenengrad",
+        "laplacian_var",
+        "edge_density",
+        "saturation_fraction",
+        "r_mean",
+        "g_mean",
+        "b_mean",
+        "color_cast_rg",
+        "color_cast_rb",
+        "fundus_fill_ratio",
+        "dark_border_ratio",
         "entropy",
     ]
     return [c for c in columns if c in base or c.startswith("glcm_")]
@@ -97,12 +107,18 @@ def make_or_load_splits(df, split_csv):
             train_idx, temp_idx = next(gss1.split(X=np.zeros(len(g)), groups=groups))
             groups_temp = groups[temp_idx]
             gss2 = GroupShuffleSplit(n_splits=1, train_size=0.5, test_size=0.5, random_state=43)
-            temp_train_rel, temp_test_rel = next(gss2.split(X=np.zeros(len(temp_idx)), groups=groups_temp))
+            temp_train_rel, temp_test_rel = next(
+                gss2.split(X=np.zeros(len(temp_idx)), groups=groups_temp)
+            )
             val_idx = temp_idx[temp_train_rel]
             test_idx = temp_idx[temp_test_rel]
         else:
-            train_idx, temp_idx = train_test_split(idx, test_size=0.30, random_state=42, shuffle=True)
-            val_idx, test_idx = train_test_split(temp_idx, test_size=0.50, random_state=42, shuffle=True)
+            train_idx, temp_idx = train_test_split(
+                idx, test_size=0.30, random_state=42, shuffle=True
+            )
+            val_idx, test_idx = train_test_split(
+                temp_idx, test_size=0.50, random_state=42, shuffle=True
+            )
 
         for i in train_idx:
             rows.append({"image_path": g.iloc[i]["image_path"], "split": "train"})
@@ -117,7 +133,9 @@ def make_or_load_splits(df, split_csv):
     return df.merge(splits, on="image_path", how="inner")
 
 
-def harmonize_by_dataset_train_only(df, cols, dataset_col="dataset", split_col="split", suffix="_harm"):
+def harmonize_by_dataset_train_only(
+    df, cols, dataset_col="dataset", split_col="split", suffix="_harm"
+):
     """Per-dataset z-scoring using TRAIN rows only, applied to all rows."""
     df = df.copy()
     if not cols:
@@ -205,8 +223,10 @@ def build_module_score(df, module_cols, module_name, split_col="split", anchor_c
             if mask.sum() >= 10:
                 r = np.corrcoef(m_train[mask], anchor_vals[mask])[0, 1]
                 if np.isfinite(r) and r < 0:
-                    print(f"[Module:{module_name}] Flipping sign to align with anchor "
-                          f"'{anchor_col}' (r={r:.3f} before flip).")
+                    print(
+                        f"[Module:{module_name}] Flipping sign to align with anchor "
+                        f"'{anchor_col}' (r={r:.3f} before flip)."
+                    )
                     m_train = -m_train
                     m_all = -m_all
 
@@ -246,11 +266,11 @@ def main():
     if "dataset" not in master.columns:
         raise KeyError("Expected a 'dataset' column in metrics CSV.")
 
-    # ---- Splits ----
+    # Splits
     master = make_or_load_splits(master, split_csv)
     print("[Splits] split counts:\n", master["split"].value_counts())
 
-    # ---- Qclassic01_norm ----
+    # Qclassic01_norm
     print("\n[Qclassic] Computing classical QC axis from handcrafted metrics")
     metric_cols_q = get_metric_cols_for_q(master.columns)
     X_metrics = master[metric_cols_q].copy()
@@ -258,7 +278,7 @@ def main():
         if m in X_metrics.columns:
             X_metrics[m] = -X_metrics[m].values
 
-    train_mask = (master["split"] == "train")
+    train_mask = master["split"] == "train"
     train_df_q = master.loc[train_mask].copy()
     X_train = train_df_q[metric_cols_q].values.astype(np.float32)
     col_means = np.nanmean(X_train, axis=0)
@@ -281,7 +301,9 @@ def main():
         if mask_corr.sum() >= 10:
             r = np.corrcoef(qclassic_train[mask_corr], ten_train[mask_corr])[0, 1]
             if np.isfinite(r) and r < 0:
-                print(f"[Qclassic] Flipping sign for positive correlation with Tenengrad (r={r:.3f})")
+                print(
+                    f"[Qclassic] Flipping sign for positive correlation with Tenengrad (r={r:.3f})"
+                )
                 qclassic_train = -qclassic_train
                 qclassic_all = -qclassic_all
 
@@ -291,13 +313,15 @@ def main():
     master["Qclassic01_norm"] = (qclassic_all - q_min) / (q_max - q_min + 1e-8)
     print(master["Qclassic01_norm"].describe())
 
-    # ---- EyeCLIP_Q_norm ----
+    # EyeCLIP_Q_norm
     print("\n[EyeCLIP] Training embedding-based QC head")
     emb_cols = [c for c in master.columns if c.startswith("emb_")]
     print("  Embedding dims:", len(emb_cols))
 
     if emb_cols:
-        train_df_emb = master[(master["split"] == "train") & master[emb_cols].notna().all(axis=1)].copy()
+        train_df_emb = master[
+            (master["split"] == "train") & master[emb_cols].notna().all(axis=1)
+        ].copy()
         if train_df_emb.empty:
             master["EyeCLIP_Q_pred"] = np.nan
             master["EyeCLIP_Q_norm"] = np.nan
@@ -320,7 +344,7 @@ def main():
                 X_all = emb_scaler.transform(X_all_raw[mask_all])
                 eyeclip_pred[mask_all] = eyeclip_head.predict(X_all)
 
-            train_mask_global = (master["split"] == "train")
+            train_mask_global = master["split"] == "train"
             p_train = eyeclip_pred[train_mask_global & np.isfinite(eyeclip_pred)]
             if p_train.size > 0:
                 p_min, p_max = np.nanmin(p_train), np.nanmax(p_train)
@@ -334,23 +358,38 @@ def main():
         master["EyeCLIP_Q_pred"] = np.nan
         master["EyeCLIP_Q_norm"] = np.nan
 
-    # ---- Harmonize handcrafted metrics per dataset (TRAIN stats) ----
+    # Harmonize handcrafted metrics per dataset (TRAIN stats)
     print("\n[Harm] Harmonizing handcrafted metrics by dataset")
     metric_cols_raw = [
-        c for c in master.columns
-        if (c in [
-            "intensity_mean", "intensity_std", "rms_contrast",
-            "illumination_nonuniformity", "radial_vignetting",
-            "tenengrad", "laplacian_var", "edge_density",
-            "saturation_fraction", "r_mean", "g_mean", "b_mean",
-            "color_cast_rg", "color_cast_rb",
-            "fundus_fill_ratio", "dark_border_ratio",
-            "entropy",
-        ] or (c.startswith("glcm_") and not c.endswith("_harm")))
+        c
+        for c in master.columns
+        if (
+            c
+            in [
+                "intensity_mean",
+                "intensity_std",
+                "rms_contrast",
+                "illumination_nonuniformity",
+                "radial_vignetting",
+                "tenengrad",
+                "laplacian_var",
+                "edge_density",
+                "saturation_fraction",
+                "r_mean",
+                "g_mean",
+                "b_mean",
+                "color_cast_rg",
+                "color_cast_rb",
+                "fundus_fill_ratio",
+                "dark_border_ratio",
+                "entropy",
+            ]
+            or (c.startswith("glcm_") and not c.endswith("_harm"))
+        )
     ]
     master = harmonize_by_dataset_train_only(master, metric_cols_raw)
 
-    # ---- Metric-head (EyeQC_metrics_norm) ----
+    # Metric-head (EyeQC_metrics_norm)
     print("\n[Metric-head] Selecting harmonized metrics & training metric-only QC head")
     train_df_m = master[master["split"] == "train"].copy()
     if "EyeCLIP_Q_norm" in master.columns and master["EyeCLIP_Q_norm"].notna().sum() > 50:
@@ -379,11 +418,15 @@ def main():
         base_cols = [c.replace("_harm", "") for c in used_cols]
 
         with open(sel_json, "w") as f:
-            json.dump({
-                "selected_metric_cols_harm": used_cols,
-                "selected_metric_base": base_cols,
-                "correlations": [{"name": n, "r": float(r)} for n, r in corr_list_sorted],
-            }, f, indent=2)
+            json.dump(
+                {
+                    "selected_metric_cols_harm": used_cols,
+                    "selected_metric_base": base_cols,
+                    "correlations": [{"name": n, "r": float(r)} for n, r in corr_list_sorted],
+                },
+                f,
+                indent=2,
+            )
 
         Xm = train_df_m[used_cols].values.astype(np.float32)
         y_m = train_df_m[y_col].values.astype(np.float32)
@@ -419,7 +462,7 @@ def main():
             master["EyeQC_metrics_raw"] = np.nan
             master["EyeQC_metrics_norm"] = np.nan
 
-    # ---- EyeQC_composite (PCA(1) of the three core axes) ----
+    # EyeQC_composite (PCA(1) of the three core axes)
     print("\n[Composite] Building EyeQC_composite from core axes (PCA(1))")
     core_cols = ["Qclassic01_norm", "EyeCLIP_Q_norm", "EyeQC_metrics_norm"]
     core_available = [c for c in core_cols if c in master.columns]
@@ -451,45 +494,64 @@ def main():
             master["EyeQC_composite"] = (comp_all - mn_train_c) / (mx_train_c - mn_train_c + 1e-8)
     print(master["EyeQC_composite"].describe())
 
-    # ---- Profile modules ----
+    # Profile modules
     print("\n[Profile] Building EyeQC-Profile modules")
     glcm_base = [c for c in master.columns if c.startswith("glcm_")]
     glcm_base = [c.replace("_harm", "") for c in glcm_base]
 
-    # Each module is anchored to a metric with an unambiguous "higher/lower
-    # = better" direction per its own thesis Table 3.5 definition, so that
-    # "higher module score = better" is guaranteed regardless of PCA's
-    # arbitrary sign convention (see build_module_score docstring).
-    optics_base = ["tenengrad", "laplacian_var", "edge_density", "rms_contrast", "intensity_std"] + glcm_base
-    master = build_module_score(master, map_to_harm_cols(master, optics_base), "EyeQC_optics",
-                                 anchor_col="tenengrad")
+    # Each module is anchored to one metric with a known direction, so the sign of its
+    # first principal component does not depend on the PCA sign convention
+    # (see build_module_score).
+    optics_base = [
+        "tenengrad",
+        "laplacian_var",
+        "edge_density",
+        "rms_contrast",
+        "intensity_std",
+    ] + glcm_base
+    master = build_module_score(
+        master, map_to_harm_cols(master, optics_base), "EyeQC_optics", anchor_col="tenengrad"
+    )
 
     fov_base = ["fundus_fill_ratio", "radial_vignetting"]
-    master = build_module_score(master, map_to_harm_cols(master, fov_base), "EyeQC_fov",
-                                 anchor_col="fundus_fill_ratio")
+    master = build_module_score(
+        master, map_to_harm_cols(master, fov_base), "EyeQC_fov", anchor_col="fundus_fill_ratio"
+    )
 
-    # NOTE on color/artifacts anchor polarity: per thesis Table 3.5, "higher
-    # module score = better quality" for every module, which would suggest
-    # anchoring color to "-saturation_fraction" and artifacts to
-    # "-illumination_nonuniformity" (lower saturation clipping / less
-    # non-uniform illumination = better). Empirically, however, the
-    # ORIGINALLY SHIPPED master table (the one this thesis's Chapter 4
-    # numbers were computed from) has EyeQC_artifacts correlating
-    # POSITIVELY with illumination_nonuniformity (r=0.80 on train),
-    # dark_border_ratio (r=0.60), and saturation_fraction (r=0.54) - i.e.
-    # "higher EyeQC_artifacts = MORE artifacts = worse", the opposite of
-    # the documented convention. EyeQC_color shows the same (weaker, r=0.15)
-    # pattern. The anchors below are set to POSITIVE polarity specifically
-    # to reproduce that as-shipped (already-published) sign, not the
-    # documented one - see NOTES_ON_CURATION.md for why this needs the
-    # thesis author's attention rather than a silent "fix" here.
-    color_base = ["r_mean", "g_mean", "b_mean", "saturation_fraction", "color_cast_rg", "color_cast_rb"]
-    master = build_module_score(master, map_to_harm_cols(master, color_base), "EyeQC_color",
-                                 anchor_col="saturation_fraction")
+    # Anchor polarity for the colour and artifacts modules. Table 3.5 defines every module as
+    # "higher = better", which would anchor colour to -saturation_fraction and artifacts to
+    # -illumination_nonuniformity. The master table behind the thesis results has
+    # EyeQC_artifacts correlating positively with illumination_nonuniformity (r = 0.80 on the
+    # training split), dark_border_ratio (0.60) and saturation_fraction (0.54), and
+    # EyeQC_color shows the same pattern more weakly (r = 0.15). The anchors below use positive
+    # polarity to reproduce that published sign; see docs/reproducibility.md.
+    color_base = [
+        "r_mean",
+        "g_mean",
+        "b_mean",
+        "saturation_fraction",
+        "color_cast_rg",
+        "color_cast_rb",
+    ]
+    master = build_module_score(
+        master,
+        map_to_harm_cols(master, color_base),
+        "EyeQC_color",
+        anchor_col="saturation_fraction",
+    )
 
-    art_base = ["dark_border_ratio", "illumination_nonuniformity", "saturation_fraction", "radial_vignetting"]
-    master = build_module_score(master, map_to_harm_cols(master, art_base), "EyeQC_artifacts",
-                                 anchor_col="illumination_nonuniformity")
+    art_base = [
+        "dark_border_ratio",
+        "illumination_nonuniformity",
+        "saturation_fraction",
+        "radial_vignetting",
+    ]
+    master = build_module_score(
+        master,
+        map_to_harm_cols(master, art_base),
+        "EyeQC_artifacts",
+        anchor_col="illumination_nonuniformity",
+    )
 
     if "EyeCLIP_Q_norm" in master.columns:
         master["EyeQC_semantic"] = master["EyeCLIP_Q_norm"]

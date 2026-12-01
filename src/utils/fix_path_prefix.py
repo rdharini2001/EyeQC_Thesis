@@ -1,30 +1,22 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
-"""
-fix_impath_prefix.py
+r"""Rewrite the image paths in an EyeCLIP manifest so they are relative to a dataset root.
 
-Reads a CSV that has either:
-  (A) columns: impath, class
-  or
-  (B) first column is the path, second column is class (no header)
-
-Replaces a long absolute prefix in impath with a short relative prefix like:
-  "UKB/images/<filename>"
-
-Example:
-  /Users/.../data/UKbiobank/Visit_1_2_3/QC_scans/Bad_quality/1000357_....png
-→ UKB/images/1000357_....png
+The input CSV has either the columns impath and class, or no header with the path in the first
+column and the class in the second. The long absolute prefix of each path is replaced by a short
+one, for example
+    /data/UKbiobank/Visit_1_2_3/QC_scans/Bad_quality/1000357_21015_0_0.png
+becomes
+    UKB/images/1000357_21015_0_0.png
 
 Usage:
-  python3 fix_impath_prefix.py \
-    --in_csv  "/path/to/eyeclip_manifest.csv" \
-    --out_csv "/path/to/eyeclip_manifest_FIXED.csv" \
-    --new_prefix "UKB/images" \
-    --keep_subdirs 0 \
-    --dry_run
+    python fix_path_prefix.py \
+        --in_csv eyeclip_manifest.csv \
+        --out_csv eyeclip_manifest_fixed.csv \
+        --new_prefix UKB/images \
+        --keep_subdirs 0 \
+        --dry_run
 
-Then (remove --dry_run when happy):
-  python3 fix_impath_prefix.py --in_csv ... --out_csv ... --new_prefix "UKB/images"
+Drop --dry_run to write the output.
 """
 
 import argparse
@@ -38,7 +30,6 @@ def detect_headerless_csv(path: str) -> bool:
         df = pd.read_csv(path, nrows=5)
         return "impath" not in df.columns and df.shape[1] >= 2
     except Exception:
-        # If parsing fails, we'll assume headerless and read with names
         return True
 
 
@@ -46,17 +37,34 @@ def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--in_csv", type=str, required=True, help="Input CSV (manifest-like).")
     ap.add_argument("--out_csv", type=str, required=True, help="Output CSV path.")
-    ap.add_argument("--old_prefix", type=str, default="",
-                    help="If provided, only replace when impath starts with this prefix.")
-    ap.add_argument("--new_prefix", type=str, required=True,
-                    help="Replacement prefix, e.g. 'UKB/images'.")
-    ap.add_argument("--keep_subdirs", type=int, default=0,
-                    help="Keep the last N subdirectories under the old path before filename. "
-                         "0 means only filename is kept.")
-    ap.add_argument("--impath_col", type=str, default="impath",
-                    help="Name of the path column if your CSV has headers (default: impath).")
-    ap.add_argument("--class_col", type=str, default="class",
-                    help="Name of class column if your CSV has headers (default: class).")
+    ap.add_argument(
+        "--old_prefix",
+        type=str,
+        default="",
+        help="If provided, only replace when impath starts with this prefix.",
+    )
+    ap.add_argument(
+        "--new_prefix", type=str, required=True, help="Replacement prefix, e.g. 'UKB/images'."
+    )
+    ap.add_argument(
+        "--keep_subdirs",
+        type=int,
+        default=0,
+        help="Keep the last N subdirectories under the old path before filename. "
+        "0 means only filename is kept.",
+    )
+    ap.add_argument(
+        "--impath_col",
+        type=str,
+        default="impath",
+        help="Name of the path column if your CSV has headers (default: impath).",
+    )
+    ap.add_argument(
+        "--class_col",
+        type=str,
+        default="class",
+        help="Name of class column if your CSV has headers (default: class).",
+    )
     ap.add_argument("--dry_run", action="store_true", help="Print changes, don't write output.")
     args = ap.parse_args()
 
@@ -71,10 +79,8 @@ def main():
         if args.impath_col not in df.columns:
             raise RuntimeError(f"Could not find impath column '{args.impath_col}' in {in_csv}")
         if args.class_col not in df.columns:
-            # allow missing class; create it
             df[args.class_col] = 0
 
-    # Normalize to strings and strip surrounding quotes/spaces
     imp = df[args.impath_col].astype(str).str.strip().str.strip('"').str.strip("'")
 
     changed = 0
@@ -83,20 +89,17 @@ def main():
     for p in imp.tolist():
         pp = Path(p)
 
-        # If old_prefix is provided, only transform those
         if args.old_prefix:
             if not p.startswith(args.old_prefix):
-                new_imps.append(p)  # untouched
+                new_imps.append(p)
                 continue
 
-        # Build tail = last N subdirs + filename
         parts = list(pp.parts)
         filename = pp.name
 
         if args.keep_subdirs > 0:
-            # grab last N directories before filename
             dirs = [x for x in parts[:-1] if x not in ("/", "\\")]
-            tail_dirs = dirs[-args.keep_subdirs:] if len(dirs) >= args.keep_subdirs else dirs
+            tail_dirs = dirs[-args.keep_subdirs :] if len(dirs) >= args.keep_subdirs else dirs
             tail = "/".join(tail_dirs + [filename]) if tail_dirs else filename
         else:
             tail = filename

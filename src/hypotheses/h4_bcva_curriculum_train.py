@@ -1,33 +1,27 @@
 #!/usr/bin/env python3
-"""
-H4 - EyeQC-aware curricula for BCVA prediction robustness (thesis Table 4.11,
-Section 3.9/4.4): quality-aware Visual Acuity prediction on UK Biobank (and,
-via h4_bcva_curriculum_predict.py, external AREDS evaluation) using EyeQC.
+r"""H4: EyeQC-aware curricula for BCVA prediction (thesis Sections 3.9 and 4.4, Table 4.11).
 
-Steps:
-1. Merge UKB rows from eyeqc_master_modules.csv with a visual-acuity CSV
-   (UK Biobank fields 21015/21016, left/right final logMAR).
-2. Build a per-image dataset: image_path, logmar, EyeQC_* features.
-3. Train a ResNet18 + EyeQC MLP model with a heteroscedastic Gaussian loss.
-4. Use EyeQC_composite as a curriculum hyperparameter via gamma-biased
-   sampling, annealed linearly from --gamma-start to --gamma-end over
-   training (thesis Section 3.9.4).
+Trains a ResNet-18 with an EyeQC MLP branch and a heteroscedastic Gaussian head to predict
+best-corrected visual acuity (logMAR) from UK Biobank fundus photographs. EyeQC_composite
+controls the curriculum through gamma-biased sampling, annealed linearly from --gamma-start to
+--gamma-end over training (Section 3.9.4). External AREDS evaluation uses
+h4_bcva_curriculum_predict.py.
 
-The three curricula reported in Table 4.11 share this exact script and only
-differ in the gamma schedule:
-    Random / quality-agnostic:  --gamma-start 0.0  --gamma-end 0.0
-    Easy-to-hard:                --gamma-start 2.0  --gamma-end 0.0
-    Hard-to-easy:                --gamma-start -2.0 --gamma-end 0.0
+The three curricula in Table 4.11 use this script and differ only in the gamma schedule:
+    random baseline   --gamma-start 0.0   --gamma-end 0.0
+    easy to hard      --gamma-start 2.0   --gamma-end 0.0
+    hard to easy      --gamma-start -2.0  --gamma-end 0.0
 
 Example:
+    python h4_bcva_curriculum_train.py \
+        --eyeqc-csv eyeqc_master_modules.csv \
+        --va-csv ukb_visual_acuity.csv \
+        --image-root /data/EyeQC \
+        --outdir results/h4/curr_out_hard_to_easy \
+        --epochs 40 --gamma-start -2.0 --gamma-end 0.0
 
-python h4_bcva_curriculum_train.py \
-    --eyeqc-csv /data/eyeqc_master_modules.csv \
-    --va-csv /data/ukb_visual_acuity.csv \
-    --image-root /data/EyeQC \
-    --outdir /data/results/h4/curr_out_hard_to_easy \
-    --epochs 40 \
-    --gamma-start -2.0 --gamma-end 0.0
+The visual-acuity CSV holds the UK Biobank left- and right-eye final logMAR fields (21015 and
+21016).
 """
 
 import argparse
@@ -45,10 +39,7 @@ import torch.nn as nn
 from torch.utils.data import Dataset, DataLoader, WeightedRandomSampler
 from torchvision import transforms as T, models as tv_models
 
-
-# ---------------------------------------------------------------------
-# 1. MERGE UKB VA + EYEQC
-# ---------------------------------------------------------------------
+# Data preparation
 
 
 def build_merged_ukb_eyeqc_va(
@@ -75,28 +66,13 @@ def build_merged_ukb_eyeqc_va(
     va = pd.read_csv(va_csv)
     print(f"[INFO] VA table shape: {va.shape}")
 
-    # -----------------------------------------------------------------
-    # Filter to UKB subset
-    # -----------------------------------------------------------------
     if "dataset" not in eye.columns:
         raise ValueError("Missing 'dataset' column in EyeQC CSV.")
     eye_ukb = eye[eye["dataset"] == "UKB"].copy()
     print(f"[INFO] UKB subset in EyeQC table: {eye_ukb.shape[0]} rows")
 
-    # -----------------------------------------------------------------
-    # Parse participant ID from image_id
-    # -----------------------------------------------------------------
-    eye_ukb["pid"] = (
-        eye_ukb["image_id"]
-        .astype(str)
-        .str.split("_")
-        .str[0]
-        .astype(int)
-    )
+    eye_ukb["pid"] = eye_ukb["image_id"].astype(str).str.split("_").str[0].astype(int)
 
-    # -----------------------------------------------------------------
-    # Prepare VA table
-    # -----------------------------------------------------------------
     col_final_l = "logMAR -  final (left) | Instance 0"
     col_final_r = "logMAR -  final (right) | Instance 0"
 
@@ -112,15 +88,11 @@ def build_merged_ukb_eyeqc_va(
     va2 = va2[~va2["logmar_final_mean"].isna()].copy()
     print(f"[INFO] VA subjects with non-NaN logMAR_final_mean: {va2.shape[0]} out of {va.shape[0]}")
 
-    # -----------------------------------------------------------------
-    # Merge EyeQC + VA
-    # -----------------------------------------------------------------
     merged = eye_ukb.merge(va2[["pid", "logmar_final_mean"]], on="pid", how="inner")
-    print(f"[INFO] Merged UKB EyeQC + VA shape: {merged.shape} (out of {eye_ukb.shape[0]} UKB images)")
+    print(
+        f"[INFO] Merged UKB EyeQC + VA shape: {merged.shape} (out of {eye_ukb.shape[0]} UKB images)"
+    )
 
-    # -----------------------------------------------------------------
-    # Check EyeQC columns
-    # -----------------------------------------------------------------
     required_eyeqc_cols = [
         "EyeQC_composite",
         "EyeQC_optics",
@@ -135,14 +107,9 @@ def build_merged_ukb_eyeqc_va(
 
     merged = merged.rename(columns={"logmar_final_mean": "logmar"})
 
-    # -----------------------------------------------------------------
     # Standardise UKB image paths (relative to image_root)
-    # -----------------------------------------------------------------
     merged["image_path"] = "UKB/images/" + merged["image_id"].astype(str) + ".png"
 
-    # -----------------------------------------------------------------
-    # Save merged file if requested
-    # -----------------------------------------------------------------
     if out_csv is not None:
         Path(out_csv).parent.mkdir(parents=True, exist_ok=True)
         merged.to_csv(out_csv, index=False)
@@ -151,9 +118,7 @@ def build_merged_ukb_eyeqc_va(
     return merged
 
 
-# ---------------------------------------------------------------------
-# 1b. FILTER OUT ROWS WITH MISSING IMAGES
-# ---------------------------------------------------------------------
+# Missing-image filter
 
 
 def filter_existing_images(df: pd.DataFrame, image_root: str) -> pd.DataFrame:
@@ -185,9 +150,7 @@ def filter_existing_images(df: pd.DataFrame, image_root: str) -> pd.DataFrame:
     return df_filtered
 
 
-# ---------------------------------------------------------------------
-# 2. DATASET + QUALITY-BIASED SAMPLER
-# ---------------------------------------------------------------------
+# Dataset and quality-biased sampler
 
 
 class EyeQCVADataset(Dataset):
@@ -256,7 +219,6 @@ class EyeQCVADataset(Dataset):
             img_path = os.path.join(self.image_root, img_path)
 
         if not os.path.exists(img_path):
-            # This should not happen if filter_existing_images worked.
             raise FileNotFoundError(f"Image not found on disk: {img_path}")
 
         try:
@@ -273,9 +235,7 @@ class EyeQCVADataset(Dataset):
             "image": img,
             "logmar": torch.tensor(y, dtype=torch.float32),
             "eyeqc_feats": torch.from_numpy(eyeqc_vals),
-            "eyeqc_composite": torch.tensor(
-                float(row["EyeQC_composite"]), dtype=torch.float32
-            ),
+            "eyeqc_composite": torch.tensor(float(row["EyeQC_composite"]), dtype=torch.float32),
         }
 
 
@@ -296,7 +256,7 @@ def make_quality_sampler(df: pd.DataFrame, gamma: float, min_q: float = 1e-4):
         q = (q - q_min) / (q_max - q_min + 1e-8)
 
     q = np.clip(q, min_q, 1.0)
-    weights = q ** gamma
+    weights = q**gamma
     weights = weights / weights.sum()
 
     weights_t = torch.as_tensor(weights, dtype=torch.double)
@@ -308,9 +268,7 @@ def make_quality_sampler(df: pd.DataFrame, gamma: float, min_q: float = 1e-4):
     return sampler
 
 
-# ---------------------------------------------------------------------
-# 3. MODEL: RESNET18 + EYEQC MLP HETEROSCEDASTIC HEAD
-# ---------------------------------------------------------------------
+# Model: ResNet-18 with an EyeQC MLP and heteroscedastic head
 
 
 class EyeQCVAModel(nn.Module):
@@ -329,12 +287,9 @@ class EyeQCVAModel(nn.Module):
     ):
         super().__init__()
 
-        # CNN backbone
         if cnn_backbone == "resnet18":
             self.backbone = tv_models.resnet18(
-                weights=tv_models.ResNet18_Weights.IMAGENET1K_V1
-                if pretrained
-                else None
+                weights=tv_models.ResNet18_Weights.IMAGENET1K_V1 if pretrained else None
             )
             cnn_feature_dim = self.backbone.fc.in_features
             self.backbone.fc = nn.Identity()
@@ -343,7 +298,6 @@ class EyeQCVAModel(nn.Module):
 
         self.cnn_feature_dim = cnn_feature_dim
 
-        # EyeQC MLP
         self.eyeqc_mlp = nn.Sequential(
             nn.Linear(eyeqc_feat_dim, eyeqc_hidden_dim),
             nn.ReLU(inplace=True),
@@ -352,7 +306,6 @@ class EyeQCVAModel(nn.Module):
             nn.ReLU(inplace=True),
         )
 
-        # Fusion
         fusion_input_dim = cnn_feature_dim + eyeqc_hidden_dim
         self.fusion = nn.Sequential(
             nn.Linear(fusion_input_dim, fusion_hidden_dim),
@@ -362,7 +315,6 @@ class EyeQCVAModel(nn.Module):
             nn.ReLU(inplace=True),
         )
 
-        # Heteroscedastic head
         self.mu_head = nn.Linear(fusion_hidden_dim, 1)
         self.log_var_head = nn.Linear(fusion_hidden_dim, 1)
 
@@ -387,9 +339,7 @@ def gaussian_nll_loss(mu: torch.Tensor, log_var: torch.Tensor, y: torch.Tensor) 
     return 0.5 * (log_var + (y - mu) ** 2 / (var + 1e-8)).mean()
 
 
-# ---------------------------------------------------------------------
-# 4. TRAIN / EVAL LOOPS
-# ---------------------------------------------------------------------
+# Training and evaluation loops
 
 
 def train_one_epoch(
@@ -474,17 +424,14 @@ def eval_epoch(
     return metrics
 
 
-# ---------------------------------------------------------------------
-# 5. MAIN
-# ---------------------------------------------------------------------
+# Entry point
 
 
 def parse_args():
     ap = argparse.ArgumentParser("UKB EyeQC-quality-aware VA training")
 
     ap.add_argument("--eyeqc-csv", type=str, required=True, help="eyeqc_master_modules.csv")
-    ap.add_argument("--va-csv", type=str, required=True, help=
-    "visual_acuity.csv")
+    ap.add_argument("--va-csv", type=str, required=True, help="visual_acuity.csv")
     ap.add_argument("--image-root", type=str, default="", help="Root path for image_path")
     ap.add_argument("--outdir", type=str, required=True, help="Output directory")
 
@@ -493,29 +440,40 @@ def parse_args():
     ap.add_argument("--lr", type=float, default=1e-4)
     ap.add_argument("--weight-decay", type=float, default=1e-4)
 
-    ap.add_argument("--gamma-start", type=float, default=0.0,
-                    help="Initial gamma for EyeQC-biased sampling")
-    ap.add_argument("--gamma-end", type=float, default=0.0,
-                    help="Final gamma; linearly interpolated over epochs")
+    ap.add_argument(
+        "--gamma-start", type=float, default=0.0, help="Initial gamma for EyeQC-biased sampling"
+    )
+    ap.add_argument(
+        "--gamma-end",
+        type=float,
+        default=0.0,
+        help="Final gamma; linearly interpolated over epochs",
+    )
 
     ap.add_argument("--num-workers", type=int, default=4)
-    ap.add_argument("--val-split", type=float, default=0.2,
-                    help="Fraction of participants for validation")
+    ap.add_argument(
+        "--val-split", type=float, default=0.2, help="Fraction of participants for validation"
+    )
     ap.add_argument("--device", type=str, default="cuda" if torch.cuda.is_available() else "cpu")
 
-    ap.add_argument("--resume", type=str, default=None,
-                    help="Path to checkpoint (.pt) to resume training from")
+    ap.add_argument(
+        "--resume", type=str, default=None, help="Path to checkpoint (.pt) to resume training from"
+    )
 
-    ap.add_argument("--seed", type=int, default=42,
-                    help="Random seed for model init and WeightedRandomSampler "
-                         "(torch.multinomial-based, so torch's RNG state matters). "
-                         "NOTE: the original run(s) behind thesis Table 4.11 did not "
-                         "set this - re-running end-to-end without a fixed seed was "
-                         "found to change results substantially (UKB MAE roughly 2x "
-                         "different, and the AREDS curriculum ranking reversed between "
-                         "two from-scratch reruns). Fixing --seed makes THIS script "
-                         "reproducible run-to-run; it does not retroactively make it "
-                         "match any specific prior unseeded run.")
+    ap.add_argument(
+        "--seed",
+        type=int,
+        default=42,
+        help="Random seed for model init and WeightedRandomSampler "
+        "(torch.multinomial-based, so torch's RNG state matters). "
+        "NOTE: the original run(s) behind thesis Table 4.11 did not "
+        "set this - re-running end-to-end without a fixed seed was "
+        "found to change results substantially (UKB MAE roughly 2x "
+        "different, and the AREDS curriculum ranking reversed between "
+        "two from-scratch reruns). Fixing --seed makes THIS script "
+        "reproducible run-to-run; it does not retroactively make it "
+        "match any specific prior unseeded run.",
+    )
 
     return ap.parse_args()
 
@@ -528,11 +486,8 @@ def main():
     np.random.seed(args.seed)
     if torch.cuda.is_available():
         torch.cuda.manual_seed_all(args.seed)
-        # torch.manual_seed alone is NOT sufficient for determinism on GPU:
-        # cuDNN's convolution algorithm selection is itself non-deterministic
-        # by default (verified empirically: same-seeded 3-epoch reruns
-        # produced 3 different Val MAE values - 0.1477 / 0.1448 / 0.1416 -
-        # even after adding cudnn.deterministic/benchmark flags alone).
+        # Seeding alone does not make GPU training reproducible: cuDNN selects convolution
+        # algorithms non-deterministically unless the flags below are set.
         torch.backends.cudnn.deterministic = True
         torch.backends.cudnn.benchmark = False
         os.environ.setdefault("CUBLAS_WORKSPACE_CONFIG", ":4096:8")
@@ -544,9 +499,6 @@ def main():
     device = torch.device(args.device)
     print(f"[INFO] Using device: {device}")
 
-    # ---------------------------------------------------------
-    # Build merged table and drop rows with missing images
-    # ---------------------------------------------------------
     merged_csv_path = os.path.join(args.outdir, "ukb_eyeqc_va_merged.csv")
     merged = build_merged_ukb_eyeqc_va(
         eyeqc_csv=args.eyeqc_csv,
@@ -556,9 +508,7 @@ def main():
 
     merged = filter_existing_images(merged, args.image_root)
 
-    # ---------------------------------------------------------
     # Subject-level split: no pid appears in both train and val
-    # ---------------------------------------------------------
     pids = merged["pid"].unique()
     rng = np.random.default_rng(seed=42)
     rng.shuffle(pids)
@@ -571,7 +521,6 @@ def main():
     train_df = merged[merged["pid"].isin(train_pids)].reset_index(drop=True)
     val_df = merged[merged["pid"].isin(val_pids)].reset_index(drop=True)
 
-    # Optional per-split shuffle
     train_df = train_df.sample(frac=1.0, random_state=42).reset_index(drop=True)
     val_df = val_df.sample(frac=1.0, random_state=123).reset_index(drop=True)
 
@@ -580,19 +529,16 @@ def main():
     print(f"[INFO] Train participants: {len(train_pids)}, Val participants: {len(val_pids)}")
     print(f"[INFO] Train images: {train_df.shape[0]}, Val images: {val_df.shape[0]}")
 
-    # Save merged with split labels for bookkeeping
     merged_with_split = merged.copy()
     merged_with_split["split"] = np.where(
-        merged_with_split["pid"].isin(train_pids), "train",
-        np.where(merged_with_split["pid"].isin(val_pids), "val", "unused")
+        merged_with_split["pid"].isin(train_pids),
+        "train",
+        np.where(merged_with_split["pid"].isin(val_pids), "val", "unused"),
     )
     split_csv = os.path.join(args.outdir, "ukb_eyeqc_va_merged_with_split.csv")
     merged_with_split.to_csv(split_csv, index=False)
     print(f"[INFO] Saved merged + split labels to {split_csv}")
 
-    # ---------------------------------------------------------
-    # Build datasets and model
-    # ---------------------------------------------------------
     train_dataset = EyeQCVADataset(train_df, image_root=args.image_root)
     val_dataset = EyeQCVADataset(
         val_df,
@@ -616,9 +562,7 @@ def main():
         weight_decay=args.weight_decay,
     )
 
-    # ---------------------------------------------------------
-    # RESUME FROM CHECKPOINT (if requested)
-    # ---------------------------------------------------------
+    # Resume from a checkpoint if requested
     start_epoch = 0
     history: List[dict] = []
     best_val_mae = float("inf")
@@ -627,9 +571,7 @@ def main():
         ckpt_path = Path(args.resume)
         if ckpt_path.exists():
             print(f"[INFO] Resuming from checkpoint: {ckpt_path}")
-            # weights_only=False: this is your own prior run's checkpoint from
-            # this same script (embeds numpy scalars in "history" that
-            # torch>=2.6's default weights_only=True refuses to unpickle).
+            # weights_only=False: the checkpoints hold numpy scalars and are produced by this pipeline
             ckpt = torch.load(ckpt_path, map_location=device, weights_only=False)
 
             if "model_state" in ckpt:
@@ -645,9 +587,10 @@ def main():
                 print(f"[INFO] Loaded history with {len(history)} epochs")
 
             if "epoch" in ckpt:
-                # epoch stored as 0-based index of last completed epoch
                 start_epoch = ckpt["epoch"] + 1
-                print(f"[INFO] Resuming at epoch index {start_epoch} (1-based epoch {start_epoch + 1})")
+                print(
+                    f"[INFO] Resuming at epoch index {start_epoch} (1-based epoch {start_epoch + 1})"
+                )
             else:
                 start_epoch = len(history)
 
@@ -657,13 +600,11 @@ def main():
         else:
             print(f"[WARN] Resume checkpoint not found: {ckpt_path}. Starting from scratch.")
 
-    # ---------------------------------------------------------
-    # TRAINING LOOP
-    # ---------------------------------------------------------
     for epoch in range(start_epoch, args.epochs):
-        # gamma schedule
         if args.epochs > 1:
-            gamma = args.gamma_start + (args.gamma_end - args.gamma_start) * epoch / (args.epochs - 1)
+            gamma = args.gamma_start + (args.gamma_end - args.gamma_start) * epoch / (
+                args.epochs - 1
+            )
         else:
             gamma = args.gamma_start
 
@@ -696,7 +637,7 @@ def main():
         print(f"    Val MAE by EyeQC quartile: {metrics['val_mae_bins']}")
 
         epoch_rec = {
-            "epoch": epoch,   # 0-based epoch index
+            "epoch": epoch,
             "gamma": gamma,
             "train_loss": train_loss,
             "train_mae": train_mae,
@@ -704,11 +645,9 @@ def main():
         }
         history.append(epoch_rec)
 
-        # write training history CSV
         hist_df = pd.DataFrame(history)
         hist_df.to_csv(Path(args.outdir) / "training_history.csv", index=False)
 
-        # save latest checkpoint every epoch
         latest_path = Path(args.outdir) / "latest_checkpoint.pt"
         torch.save(
             {
@@ -722,7 +661,6 @@ def main():
         )
         print(f"[INFO] Saved latest checkpoint to {latest_path}")
 
-        # update best model
         if metrics["val_mae"] < best_val_mae:
             best_val_mae = metrics["val_mae"]
             best_path = Path(args.outdir) / "best_model.pt"

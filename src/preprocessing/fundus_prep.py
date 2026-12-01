@@ -1,8 +1,5 @@
-"""
-Fundus image preprocessing: coarse retinal mask, centre/radius estimation,
-crop, and square padding (thesis Section 3.2).
-
-No hardcoded paths. Pure functions operating on in-memory arrays.
+"""Fundus image preprocessing: coarse retinal mask, retinal centre and radius, cropping and square
+padding (thesis Section 3.2). The functions work on in-memory arrays and contain no paths.
 """
 
 import numpy as np
@@ -40,9 +37,13 @@ def get_mask_BZ(img):
     nn_mask = np.zeros((mask.shape[0] + 2, mask.shape[1] + 2), np.uint8)
     new_mask = (1 - mask).astype(np.uint8)
     _, new_mask, _, _ = cv2.floodFill(new_mask, nn_mask, (0, 0), (0), cv2.FLOODFILL_MASK_ONLY)
-    _, new_mask, _, _ = cv2.floodFill(new_mask, nn_mask,
-                                      (new_mask.shape[1] - 1, new_mask.shape[0] - 1),
-                                      (0), cv2.FLOODFILL_MASK_ONLY)
+    _, new_mask, _, _ = cv2.floodFill(
+        new_mask,
+        nn_mask,
+        (new_mask.shape[1] - 1, new_mask.shape[0] - 1),
+        (0),
+        cv2.FLOODFILL_MASK_ONLY,
+    )
     mask = mask + new_mask
     kernel = cv2.getStructuringElement(cv2.MORPH_RECT, (20, 20))
     mask = cv2.erode(mask, kernel)
@@ -72,7 +73,7 @@ def _get_radius_by_mask_center(mask, center):
 
 
 def _get_circle_by_center_bbox(shape, center, bbox, radius):
-    center_mask = np.zeros(shape=shape).astype('uint8')
+    center_mask = np.zeros(shape=shape).astype("uint8")
     center_tmp = (int(center[0]), int(center[1]))
     center_mask = cv2.circle(center_mask, center_tmp[::-1], int(radius), (1), -1)
     return center_mask
@@ -85,7 +86,7 @@ def get_mask(img):
     elif img.ndim == 2:
         g_img = img.copy()
     else:
-        raise RuntimeError('image dim is not 1 or 3')
+        raise RuntimeError("image dim is not 1 or 3")
     h, w = g_img.shape
     shape = g_img.shape[0:2]
     g_img = cv2.resize(g_img, (0, 0), fx=0.5, fy=0.5)
@@ -114,7 +115,7 @@ def remove_back_area(img, bbox=None, border=None):
             (bbox[0], bbox[0] + bbox[2], bbox[1], bbox[1] + bbox[3], img.shape[0], img.shape[1]),
             dtype=int,
         )
-    image = image[border[0]:border[1], border[2]:border[3], ...]
+    image = image[border[0] : border[1], border[2] : border[3], ...]
     return image, border
 
 
@@ -128,15 +129,20 @@ def supplemental_black_area(img, border=None):
             image = np.zeros(shape=[max_l, max_l, img.shape[2]], dtype=img.dtype)
         else:
             image = np.zeros(shape=[max_l, max_l], dtype=img.dtype)
-        border = (int(max_l / 2 - h / 2), int(max_l / 2 - h / 2) + h,
-                  int(max_l / 2 - v / 2), int(max_l / 2 - v / 2) + v, max_l)
+        border = (
+            int(max_l / 2 - h / 2),
+            int(max_l / 2 - h / 2) + h,
+            int(max_l / 2 - v / 2),
+            int(max_l / 2 - v / 2) + v,
+            max_l,
+        )
     else:
         max_l = border[4]
         if image.ndim > 2:
             image = np.zeros(shape=[max_l, max_l, img.shape[2]], dtype=img.dtype)
         else:
             image = np.zeros(shape=[max_l, max_l], dtype=img.dtype)
-    image[border[0]:border[1], border[2]:border[3], ...] = img
+    image[border[0] : border[1], border[2] : border[3], ...] = img
     return image, border
 
 

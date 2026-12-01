@@ -80,7 +80,7 @@ fresh reruns of `h3_harmonization.py` on the full corpus. **All five sources
 agree with each other (~0.935/0.935/0.932) and none match the published
 0.929/0.927/0.926.** This is the one number in the entire thesis that could
 not be traced to any surviving artifact — see the thesis-text checklist,
-where you already indicated this specific gap is acceptable to leave as-is.
+which notes that this gap is accepted.
 Table 4.9's small gap (which uses the same underlying disease-AUC
 computation, just stratified by pseudo-batch) is almost certainly the same
 root cause, at a scale small enough that it doesn't register as its own
@@ -165,7 +165,7 @@ claim.
 
 ## H7 — retrieval (no table, Figure 4.1 only)
 
-Not independently re-verified in this pass. See `NOTES_ON_CURATION.md` for
+Not independently re-verified in this pass. See `docs/reproducibility.md` for
 the earlier qualitative validation (3,000-image subset) and the documented
 performance limitation in `h7_retrieval.py`'s sequential image loading.
 

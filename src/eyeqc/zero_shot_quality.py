@@ -1,26 +1,21 @@
 #!/usr/bin/env python3
-# -*- coding: utf-8 -*-
 
-"""
-eyeclip_qc_zero_shot.py
+"""Zero-shot fundus quality scoring with EyeCLIP.
 
-- Load EyeCLIP (or CLIP as fallback).
-- Score each image against a set of quality-related prompts aligned to your
-  handcrafted metrics (intensity_mean, rms_contrast, tenengrad, etc.).
-- Output:
-    * per-image probabilities p_<metric> (0..1, "good" for that metric)
-    * optional composite EyeCLIP_Q aligned to handcrafted metrics
-    * optional image embeddings (one row per image)
+Each image is compared with quality-related text prompts that mirror the handcrafted metrics
+(intensity, contrast, Tenengrad sharpness and so on), which gives continuous, dataset-agnostic
+quality dimensions (thesis Section 1.3.1). EyeCLIP is used when a checkpoint is supplied and
+CLIP otherwise.
 
-Inputs:
-    --image_root  : root folder for images (e.g. EyeQC)
-    --data_csv    : CSV with 'impath' column (relative to image_root)
-    --metrics_csv : OPTIONAL handcrafted metrics CSV with columns:
-                    dataset,image_id,image_path,<metrics...>
-                    We will auto-detect an ID column:
-                      - if 'image_name' exists, use that
-                      - else if 'image_path' exists, use that
-    --checkpoint  : path to EyeCLIP visual checkpoint (recommended)
+Outputs: per-image probabilities p_<metric> in [0, 1], an optional composite EyeCLIP_Q score
+and, optionally, the image embeddings.
+
+Arguments:
+    --image_root   root folder of the images
+    --data_csv     CSV with an 'impath' column relative to --image_root
+    --metrics_csv  optional handcrafted metrics CSV (dataset, image_id, image_path, ...); images
+                   are identified by image_name when present and by image_path otherwise
+    --checkpoint   EyeCLIP visual checkpoint (recommended)
 """
 
 import argparse
@@ -35,23 +30,25 @@ import torch
 
 warnings.filterwarnings("ignore")
 
-# ───────────────────────── 1. Import EyeCLIP / CLIP ──────────────────────────
+
 def _import_eyeclip():
     try:
         import eyeclip
+
         return eyeclip, "eyeclip"
     except Exception:
         try:
             import clip as eyeclip
+
             return eyeclip, "clip"
         except Exception as e:
-            raise RuntimeError("Could not import 'eyeclip' nor 'clip'. "
-                               "Install EyeCLIP or OpenAI CLIP.") from e
+            raise RuntimeError(
+                "Could not import 'eyeclip' nor 'clip'. Install EyeCLIP or OpenAI CLIP."
+            ) from e
+
 
 eyeclip, _SRC = _import_eyeclip()
 
-# ───────────────────────── 2. Prompts per metric ────────────────────────────
-# All keys here match EXACT column names in your handcrafted CSV.
 PROMPTS_BY_METRIC = {
     "intensity_mean": {
         "good": [
@@ -275,7 +272,7 @@ NEGATIVE_DIRECTION = {
     "dark_border_ratio",
 }
 
-# ───────────────────────── 3. Model + helpers ───────────────────────────────
+
 def load_model(device="cpu", variant="ViT-B/32", checkpoint=""):
     model, preprocess = eyeclip.load(variant, device=device, jit=False)
     model.eval()
@@ -299,6 +296,7 @@ def load_model(device="cpu", variant="ViT-B/32", checkpoint=""):
             print(f"[CKPT] loaded (missing={len(missing)}, unexpected={len(unexpected)})")
     return model, preprocess
 
+
 @torch.no_grad()
 def encode_prompts_mean(model, device, prompts):
     tok = eyeclip.tokenize(prompts).to(device)
@@ -308,40 +306,57 @@ def encode_prompts_mean(model, device, prompts):
     tmean = tmean / tmean.norm(dim=-1, keepdim=True)
     return tmean
 
+
 def list_from_data_csv(data_csv: str):
     df = pd.read_csv(data_csv)
     if "impath" not in df.columns:
         raise RuntimeError("data_csv must contain an 'impath' column.")
     return df["impath"].astype(str).tolist()
 
+
 def path_from_root(root: Path, impath: str) -> Path:
     p = Path(impath)
     return p if p.is_absolute() else (root / p)
 
-# ───────────────────────── 4. Main ──────────────────────────────────────────
+
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--image_root", type=str, required=True,
-                    help="Root folder where 'impath' from data_csv is resolved (e.g. EyeQC).")
-    ap.add_argument("--data_csv", type=str, required=True,
-                    help="CSV with at least 'impath' column (relative to image_root).")
-    ap.add_argument("--out_csv", type=str, required=True,
-                    help="Output CSV with ID column + p_<metric> columns.")
-    ap.add_argument("--embeddings_csv", type=str, default="",
-                    help="Optional CSV to save image embeddings.")
+    ap.add_argument(
+        "--image_root",
+        type=str,
+        required=True,
+        help="Root folder where 'impath' from data_csv is resolved (e.g. EyeQC).",
+    )
+    ap.add_argument(
+        "--data_csv",
+        type=str,
+        required=True,
+        help="CSV with at least 'impath' column (relative to image_root).",
+    )
+    ap.add_argument(
+        "--out_csv", type=str, required=True, help="Output CSV with ID column + p_<metric> columns."
+    )
+    ap.add_argument(
+        "--embeddings_csv", type=str, default="", help="Optional CSV to save image embeddings."
+    )
     ap.add_argument("--device", type=str, default="cpu")
     ap.add_argument("--variant", type=str, default="ViT-B/32")
     ap.add_argument("--checkpoint", type=str, default="")
-    ap.add_argument("--metrics_csv", type=str, default="",
-                    help="Optional handcrafted metrics CSV for composite EyeCLIP_Q.")
+    ap.add_argument(
+        "--metrics_csv",
+        type=str,
+        default="",
+        help="Optional handcrafted metrics CSV for composite EyeCLIP_Q.",
+    )
     args = ap.parse_args()
 
-    device = "cuda" if args.device.lower().startswith("cuda") and torch.cuda.is_available() else "cpu"
+    device = (
+        "cuda" if args.device.lower().startswith("cuda") and torch.cuda.is_available() else "cpu"
+    )
     print(f"[INFO] Using device: {device}")
 
     model, preprocess = load_model(device=device, variant=args.variant, checkpoint=args.checkpoint)
 
-    # Decide which metrics to actually use
     metric_keys = list(PROMPTS_BY_METRIC.keys())
     if args.metrics_csv:
         try:
@@ -353,7 +368,6 @@ def main():
     else:
         print(f"[INFO] Using all defined metrics: {metric_keys}")
 
-    # Pre-encode prompts into "good / poor" embeddings
     pair_feats = {}
     for k in metric_keys:
         gp = PROMPTS_BY_METRIC[k]
@@ -387,7 +401,6 @@ def main():
                 img_feat = img_feat / img_feat.norm(dim=-1, keepdim=True)
 
             emb_list.append(img_feat.squeeze(0).cpu().numpy())
-            # Use the same ID as data_csv's path (this matches metrics_csv.image_path)
             id_list.append(str(impath))
 
             for k in metric_keys:
@@ -402,7 +415,6 @@ def main():
     if not id_list:
         raise RuntimeError("No images scored. Check paths.")
 
-    # Build output
     out = pd.DataFrame({"image_path": id_list})
     for k in metric_keys:
         out[f"p_{k}"] = scores[f"p_{k}"]
@@ -412,7 +424,6 @@ def main():
     out.to_csv(out_path, index=False)
     print(f"[OK] wrote probabilities to {out_path} (rows={len(out)})")
 
-    # Embeddings
     if args.embeddings_csv:
         emb_arr = np.stack(emb_list, axis=0)
         emb_cols = [f"emb_{i}" for i in range(emb_arr.shape[1])]
@@ -423,7 +434,6 @@ def main():
         emb_df.to_csv(epath, index=False)
         print(f"[OK] wrote embeddings to {epath} (dim={emb_arr.shape[1]})")
 
-    # Optional: composite EyeCLIP_Q using handcrafted metrics
     if args.metrics_csv:
         try:
             met = pd.read_csv(args.metrics_csv)
@@ -437,7 +447,6 @@ def main():
                 raise RuntimeError("No overlap between metrics_csv and EyeCLIP outputs.")
 
             aligned = merged.copy()
-            # Flip direction of metrics where larger = worse
             for m in metric_keys:
                 if m in NEGATIVE_DIRECTION and m in aligned.columns:
                     aligned[m] = -aligned[m]
@@ -455,7 +464,6 @@ def main():
             qclassic01 = (qclassic - qclassic.min()) / (qclassic.max() - qclassic.min() + 1e-8)
             aligned["Qclassic01"] = qclassic01
 
-            # Non-negative weights based on correlation between p_<metric> and Qclassic01
             weights = {}
             for k in metric_keys:
                 col = f"p_{k}"
@@ -482,6 +490,7 @@ def main():
 
         except Exception as e:
             print(f"[WARN] composite EyeCLIP_Q step skipped: {e}")
+
 
 if __name__ == "__main__":
     main()

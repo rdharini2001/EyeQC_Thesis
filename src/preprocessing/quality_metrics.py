@@ -1,9 +1,7 @@
-"""
-Handcrafted fundus quality metrics (thesis Section 3.3, Tables 3.2-3.3).
+"""Handcrafted fundus quality metrics (thesis Section 3.3, Tables 3.2-3.3).
 
-All functions operate on a preprocessed RGB image (uint8) and its retinal
-mask (as produced by fundus_prep.process_without_gb) and are pure / free of
-hardcoded paths.
+Every function takes a preprocessed RGB image (uint8) and its retinal mask, as produced by
+fundus_prep.process_without_gb, and returns values computed inside the mask.
 """
 
 import numpy as np
@@ -47,7 +45,7 @@ def illumination_nonuniformity(gray, mask=None, grid_size=8):
     patch_means = []
     for i in range(grid_size):
         for j in range(grid_size):
-            patch = gray[i*hs:(i+1)*hs, j*ws:(j+1)*ws]
+            patch = gray[i * hs : (i + 1) * hs, j * ws : (j + 1) * ws]
             if mask is not None:
                 patch = patch[~np.isnan(patch)]
             if patch.size > 0:
@@ -64,7 +62,7 @@ def radial_vignetting(gray, mask=None, num_bins=10):
     H, W = gray.shape
     yy, xx = np.mgrid[0:H, 0:W]
     cy, cx = H / 2.0, W / 2.0
-    rr = np.sqrt((yy - cy)**2 + (xx - cx)**2)
+    rr = np.sqrt((yy - cy) ** 2 + (xx - cx) ** 2)
     r_norm = rr / rr.max()
 
     if mask is not None:
@@ -73,13 +71,13 @@ def radial_vignetting(gray, mask=None, num_bins=10):
         m = np.ones_like(gray, dtype=bool)
 
     center_region = (r_norm <= 0.3) & m
-    edge_region   = (r_norm >= 0.7) & m
+    edge_region = (r_norm >= 0.7) & m
 
     if center_region.sum() == 0 or edge_region.sum() == 0:
         return np.nan
 
     mu_center = gray[center_region].mean()
-    mu_edge   = gray[edge_region].mean()
+    mu_edge = gray[edge_region].mean()
     return float(mu_center - mu_edge)
 
 
@@ -97,7 +95,7 @@ def laplacian_variance(gray):
 
 
 def edge_density(gray, mask=None, low=50, high=150):
-    edges = cv.Canny((gray*255).astype(np.uint8), low, high)
+    edges = cv.Canny((gray * 255).astype(np.uint8), low, high)
     if mask is not None:
         edges = np.where(mask > 0, edges, 0)
         denom = (mask > 0).sum()
@@ -143,7 +141,7 @@ def dark_border_ratio(gray, mask=None, frac=0.05, thresh=0.1):
     border_mask[:, -bw:] = True
 
     if mask is not None:
-        border_mask &= (mask > 0)
+        border_mask &= mask > 0
 
     vals = gray[border_mask]
     if vals.size == 0:
@@ -188,13 +186,13 @@ def glcm_features_numpy(gray, mask=None):
     diff = (i - j) ** 2
 
     contrast = np.sum(diff * glcm)
-    energy = np.sum(glcm ** 2)
+    energy = np.sum(glcm**2)
     homogeneity = np.sum(glcm / (1 + np.abs(i - j)))
     mean_i = np.sum(i * glcm)
     mean_j = np.sum(j * glcm)
-    std_i = np.sqrt(np.sum((i - mean_i)**2 * glcm))
-    std_j = np.sqrt(np.sum((j - mean_j)**2 * glcm))
-    correlation = np.sum((i - mean_i)*(j - mean_j)*glcm / (std_i * std_j + 1e-6))
+    std_i = np.sqrt(np.sum((i - mean_i) ** 2 * glcm))
+    std_j = np.sqrt(np.sum((j - mean_j) ** 2 * glcm))
+    correlation = np.sum((i - mean_i) * (j - mean_j) * glcm / (std_i * std_j + 1e-6))
 
     return {
         "glcm_contrast_mean": float(contrast),
@@ -232,24 +230,30 @@ def compute_quality_metrics(rgb_img, mask=None):
         vals = gray.ravel()
 
     metrics["intensity_mean"] = float(vals.mean())
-    metrics["intensity_std"]  = float(vals.std())
-    metrics["rms_contrast"]   = rms_contrast(gray if mask_gray is None else np.where(mask_gray > 0, gray, np.nan))
+    metrics["intensity_std"] = float(vals.std())
+    metrics["rms_contrast"] = rms_contrast(
+        gray if mask_gray is None else np.where(mask_gray > 0, gray, np.nan)
+    )
 
     metrics["illumination_nonuniformity"] = illumination_nonuniformity(gray, mask_gray)
-    metrics["radial_vignetting"]         = radial_vignetting(gray, mask_gray)
+    metrics["radial_vignetting"] = radial_vignetting(gray, mask_gray)
 
-    metrics["tenengrad"]        = tenengrad_focus(gray)
-    metrics["laplacian_var"]    = laplacian_variance(gray)
-    metrics["edge_density"]     = edge_density(gray, mask_gray)
+    metrics["tenengrad"] = tenengrad_focus(gray)
+    metrics["laplacian_var"] = laplacian_variance(gray)
+    metrics["edge_density"] = edge_density(gray, mask_gray)
 
     metrics["saturation_fraction"] = saturation_fraction(rgb, mask_gray)
 
-    r, g, b = [rgb[..., i].astype(np.float32)/255.0 for i in range(3)]
+    r, g, b = [rgb[..., i].astype(np.float32) / 255.0 for i in range(3)]
     if mask_gray is not None:
         m = mask_gray > 0
-        r_vals = r[m]; g_vals = g[m]; b_vals = b[m]
+        r_vals = r[m]
+        g_vals = g[m]
+        b_vals = b[m]
     else:
-        r_vals = r.ravel(); g_vals = g.ravel(); b_vals = b.ravel()
+        r_vals = r.ravel()
+        g_vals = g.ravel()
+        b_vals = b.ravel()
 
     metrics["r_mean"] = float(r_vals.mean())
     metrics["g_mean"] = float(g_vals.mean())
@@ -260,7 +264,9 @@ def compute_quality_metrics(rgb_img, mask=None):
     metrics["fundus_fill_ratio"] = fundus_fill_ratio(mask_gray)
     metrics["dark_border_ratio"] = dark_border_ratio(gray, mask_gray)
 
-    metrics["entropy"] = shannon_entropy(gray if mask_gray is None else np.where(mask_gray > 0, gray, 0))
+    metrics["entropy"] = shannon_entropy(
+        gray if mask_gray is None else np.where(mask_gray > 0, gray, 0)
+    )
 
     try:
         glcm_feats = glcm_features_numpy(gray, mask_gray)

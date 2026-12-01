@@ -1,30 +1,28 @@
 #!/usr/bin/env python3
-"""
-H4 - export per-image BCVA predictions and aleatoric uncertainty from a
-trained h4_bcva_curriculum_train.py checkpoint (thesis Table 4.11). Also used
-to score an external cohort (e.g. AREDS) with a UKB-trained checkpoint by
-pointing --merged-csv at an AREDS-side merged EyeQC+VA table.
+r"""H4: export per-image BCVA predictions and aleatoric uncertainty from a trained
+h4_bcva_curriculum_train.py checkpoint (thesis Table 4.11).
 
-Examples:
-  # Use split column if present; otherwise, falls back to reproducible shuffle
-  python h4_bcva_curriculum_predict.py \
-      --merged-csv /data/results/h4/curr_out_hard_to_easy/ukb_eyeqc_va_merged.csv \
-      --image-root /data/EyeQC \
-      --checkpoint /data/results/h4/curr_out_hard_to_easy/best_model.pt \
-      --out-csv /data/results/h4/curr_out_hard_to_easy/predictions.csv \
-      --split val
+The same script scores an external cohort such as AREDS with a UK Biobank checkpoint when
+--merged-csv points to the merged EyeQC and visual-acuity table of that cohort. If the table has
+no split column, a reproducible shuffle defines the split.
 
-NOTE ON DATA GOVERNANCE: --merged-csv and the resulting predictions CSV
-contain per-participant identifiers derived from UK Biobank / AREDS IDs.
-Under those cohorts' data use agreements, do not redistribute these files
-outside your approved research environment - only aggregate summaries
-(e.g. MAE by curriculum/quality-quartile) should leave that environment.
+Example:
+    python h4_bcva_curriculum_predict.py \
+        --merged-csv results/h4/curr_out_hard_to_easy/ukb_eyeqc_va_merged.csv \
+        --image-root /data/EyeQC \
+        --checkpoint results/h4/curr_out_hard_to_easy/best_model.pt \
+        --out-csv results/h4/curr_out_hard_to_easy/predictions.csv \
+        --split val
+
+Data governance: the merged table and the prediction file carry participant identifiers from UK
+Biobank or AREDS and must stay inside the approved research environment. Only aggregate
+summaries, such as MAE by curriculum and quality quartile, can leave it.
 """
 
 import argparse
 from pathlib import Path
 import os
-from typing import Optional, List, Tuple
+from typing import Optional, List
 
 import numpy as np
 import pandas as pd
@@ -37,9 +35,7 @@ from torch.utils.data import Dataset, DataLoader
 from torchvision import transforms as T, models as tv_models
 
 
-# -----------------------------
 # Utilities
-# -----------------------------
 def filter_existing_images(df: pd.DataFrame, image_root: str) -> pd.DataFrame:
     """Keep only rows whose image_path exists on disk."""
     full_paths = []
@@ -56,9 +52,7 @@ def filter_existing_images(df: pd.DataFrame, image_root: str) -> pd.DataFrame:
     return df
 
 
-# -----------------------------
-# Dataset & Model (same as train)
-# -----------------------------
+# Dataset and model (identical to training)
 class EyeQCVADataset(Dataset):
     """
     Dataset for Visual Acuity prediction with EyeQC features.
@@ -103,8 +97,7 @@ class EyeQCVADataset(Dataset):
                     T.Resize((256, 256)),
                     T.CenterCrop(224),
                     T.ToTensor(),
-                    T.Normalize(mean=[0.485, 0.456, 0.406],
-                                std=[0.229, 0.224, 0.225]),
+                    T.Normalize(mean=[0.485, 0.456, 0.406], std=[0.229, 0.224, 0.225]),
                 ]
             )
         else:
@@ -133,8 +126,7 @@ class EyeQCVADataset(Dataset):
         out = {
             "image": img,
             "eyeqc_feats": torch.from_numpy(eyeqc_vals),
-            "eyeqc_composite": torch.tensor(float(row["EyeQC_composite"]),
-                                            dtype=torch.float32),
+            "eyeqc_composite": torch.tensor(float(row["EyeQC_composite"]), dtype=torch.float32),
         }
         if self.has_label:
             out["logmar"] = torch.tensor(y, dtype=torch.float32)
@@ -194,28 +186,41 @@ class EyeQCVAModel(nn.Module):
         return mu, log_var
 
 
-# -----------------------------
-# Main
-# -----------------------------
+# Entry point
 def parse_args():
     ap = argparse.ArgumentParser("Export EyeQC-VA predictions with uncertainty")
-    ap.add_argument("--merged-csv", type=str, required=True,
-                    help="Merged CSV (e.g., ukb_eyeqc_va_merged.csv or AREDS merged)")
-    ap.add_argument("--image-root", type=str, default="",
-                    help="Root path prepended to image_path if relative")
-    ap.add_argument("--checkpoint", type=str, required=True,
-                    help="Path to best_model.pt or latest_checkpoint.pt")
-    ap.add_argument("--out-csv", type=str, required=True,
-                    help="Where to save predictions CSV")
-    ap.add_argument("--split", type=str, default="all",
-                    choices=["train", "val", "all"],
-                    help="If 'split' column exists in CSV, filter by it; otherwise fallback to reproducible shuffle")
-    ap.add_argument("--val-split", type=float, default=0.2,
-                    help="Used only if CSV lacks a 'split' column (fallback split)")
+    ap.add_argument(
+        "--merged-csv",
+        type=str,
+        required=True,
+        help="Merged CSV (e.g., ukb_eyeqc_va_merged.csv or AREDS merged)",
+    )
+    ap.add_argument(
+        "--image-root", type=str, default="", help="Root path prepended to image_path if relative"
+    )
+    ap.add_argument(
+        "--checkpoint",
+        type=str,
+        required=True,
+        help="Path to best_model.pt or latest_checkpoint.pt",
+    )
+    ap.add_argument("--out-csv", type=str, required=True, help="Where to save predictions CSV")
+    ap.add_argument(
+        "--split",
+        type=str,
+        default="all",
+        choices=["train", "val", "all"],
+        help="If 'split' column exists in CSV, filter by it; otherwise fallback to reproducible shuffle",
+    )
+    ap.add_argument(
+        "--val-split",
+        type=float,
+        default=0.2,
+        help="Used only if CSV lacks a 'split' column (fallback split)",
+    )
     ap.add_argument("--batch-size", type=int, default=64)
     ap.add_argument("--num-workers", type=int, default=4)
-    ap.add_argument("--device", type=str,
-                    default="cuda" if torch.cuda.is_available() else "cpu")
+    ap.add_argument("--device", type=str, default="cuda" if torch.cuda.is_available() else "cpu")
     return ap.parse_args()
 
 
@@ -227,7 +232,6 @@ def main():
     df = pd.read_csv(args.merged_csv)
     print(f"[INFO] Loaded merged CSV: {df.shape[0]} rows, columns={len(df.columns)}")
 
-    # Choose split
     if "split" in df.columns:
         if args.split in ("train", "val"):
             df = df[df["split"] == args.split].reset_index(drop=True)
@@ -247,24 +251,19 @@ def main():
         else:
             print("[INFO] No 'split' column; using all rows.")
 
-    # Ensure images exist
     df = filter_existing_images(df, args.image_root)
     print(f"[INFO] After image existence filter: n={df.shape[0]}")
 
-    # Build dataset/model
     dataset = EyeQCVADataset(df, image_root=args.image_root)
     eyeqc_feat_dim = dataset[0]["eyeqc_feats"].numel()
 
     model = EyeQCVAModel(
         eyeqc_feat_dim=eyeqc_feat_dim,
         cnn_backbone="resnet18",
-        pretrained=False,  # we load weights next
+        pretrained=False,
     ).to(device)
 
-    # weights_only=False: this checkpoint is one you trained yourself with
-    # h4_bcva_curriculum_train.py (it embeds numpy scalars in "history" that
-    # torch>=2.6's default weights_only=True refuses to unpickle) - only
-    # point --checkpoint at a file you trust, e.g. one this pipeline produced.
+    # weights_only=False: the checkpoints hold numpy scalars and are produced by this pipeline
     ckpt = torch.load(args.checkpoint, map_location=device, weights_only=False)
     model.load_state_dict(ckpt["model_state"])
     model.eval()
@@ -278,7 +277,6 @@ def main():
         pin_memory=True,
     )
 
-    # Predict
     rows = []
     with torch.no_grad():
         idx0 = 0
@@ -290,21 +288,22 @@ def main():
             log_var = log_var.cpu().numpy()
             sigma = np.sqrt(np.exp(log_var))
 
-            sub_df = df.iloc[idx0: idx0 + len(mu)].copy()
-            # optional label
+            sub_df = df.iloc[idx0 : idx0 + len(mu)].copy()
             has_label = "logmar" in sub_df.columns
             y_true = sub_df["logmar"].to_numpy() if has_label else np.full(len(mu), np.nan)
 
             for i in range(len(sub_df)):
-                rows.append({
-                    "image_id": sub_df.iloc[i].get("image_id", ""),
-                    "image_path": sub_df.iloc[i]["image_path"],
-                    "logmar_true": float(y_true[i]) if not np.isnan(y_true[i]) else np.nan,
-                    "logmar_pred": float(mu[i]),
-                    "log_var": float(log_var[i]),
-                    "sigma": float(sigma[i]),
-                    "EyeQC_composite": float(sub_df.iloc[i]["EyeQC_composite"]),
-                })
+                rows.append(
+                    {
+                        "image_id": sub_df.iloc[i].get("image_id", ""),
+                        "image_path": sub_df.iloc[i]["image_path"],
+                        "logmar_true": float(y_true[i]) if not np.isnan(y_true[i]) else np.nan,
+                        "logmar_pred": float(mu[i]),
+                        "log_var": float(log_var[i]),
+                        "sigma": float(sigma[i]),
+                        "EyeQC_composite": float(sub_df.iloc[i]["EyeQC_composite"]),
+                    }
+                )
             idx0 += len(mu)
 
     out_df = pd.DataFrame(rows)

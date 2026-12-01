@@ -1,40 +1,20 @@
 #!/usr/bin/env python3
-"""
-EyeQC-aware EyeCLIP retrieval with *internal clinical prompts*.
-No text_col is required in the CSV.
+"""H7: EyeQC-aware re-ranking of EyeCLIP retrieval (thesis Section 4.7).
 
-You provide:
-    - A CSV with EyeQC modules (eyeqc_master_modules.csv) that has:
-        * image_path       : full path to each fundus image.
-        * EyeQC_composite  : quality score in [0, 1].
-        * optional 'dataset' or other metadata for figure overlays.
+For each clinician-friendly prompt in PROMPTS the script encodes the text with EyeCLIP and
+retrieves images in three ways:
+    baseline  cosine similarity between text and image embeddings;
+    weighted  similarity multiplied by a logistic transform of the z-scored EyeQC composite,
+              a soft re-ranking that down-weights low-quality candidates;
+    gated     a hard EyeQC threshold followed by similarity ranking.
+It reports the mean EyeQC of the top-K images for each method and writes qualitative panels of
+the three result sets. No training takes place and no labels are used.
 
-We provide:
-    - A list of clinician-friendly prompts in this script (PROMPTS).
-    - For each prompt, we:
-        1) Encode the text with EyeCLIP.
-        2) Retrieve images via:
-            a. Baseline EyeCLIP similarity.
-            b. EyeQC-weighted similarity (soft re-ranking).
-            c. EyeQC-gated similarity (hard quality filter).
-        3) Compute:
-            - Mean EyeQC of top-K retrieved images for each method.
-        4) Generate qualitative panels:
-            - Baseline vs EyeQC-weighted vs EyeQC-gated for each prompt.
+Input: eyeqc_master_modules.csv with image_path and EyeQC_composite (in [0, 1]), plus an
+optional dataset column for the figure overlays.
 
-This is thesis Hypothesis 7:
-    "EyeQC as a general plug-in that upgrades evidence quality and interpretability
-     for VQA / retrieval with minimal changes to the backbone."
-
-No label leakage:
-    - EyeQC comes from image quality only.
-    - Prompts are purely text; no training happens here, only test-time re-ranking.
-
-Requires the EyeCLIP package (https://github.com/Michi-3000/EyeCLIP) importable
-on PYTHONPATH, e.g.:
+Requires the EyeCLIP package (https://github.com/Michi-3000/EyeCLIP) on the Python path:
     pip install -e /path/to/EyeCLIP
-or:
-    PYTHONPATH=/path/to/EyeCLIP python h7_retrieval.py ...
 """
 
 import argparse
@@ -49,40 +29,34 @@ import torch
 import matplotlib.pyplot as plt
 
 import eyeclip
-# ──────────────────────────────────────────────────────────────────────────────
-# Configuration: prompts live HERE (no text_col in CSV needed)
-# ──────────────────────────────────────────────────────────────────────────────
 
 PROMPTS: List[Dict[str, str]] = [
     {
         "id": "good_quality_macula_centered",
-        "text": "Good-quality macula-centered color fundus photograph with clear foveal reflex."
+        "text": "Good-quality macula-centered color fundus photograph with clear foveal reflex.",
     },
     {
         "id": "poor_quality_blurred",
-        "text": "Low-quality blurred fundus image with poor focus and reduced contrast."
+        "text": "Low-quality blurred fundus image with poor focus and reduced contrast.",
     },
     {
         "id": "media_opacity_underexposed",
-        "text": "Fundus photograph with media opacity, underexposure, and hazy view of the retina."
+        "text": "Fundus photograph with media opacity, underexposure, and hazy view of the retina.",
     },
     {
         "id": "widefield_periphery",
-        "text": "Widefield ultra-widefield fundus image showing peripheral retina."
+        "text": "Widefield ultra-widefield fundus image showing peripheral retina.",
     },
     {
         "id": "laser_scars_pdr",
-        "text": "Fundus image with panretinal photocoagulation laser scars from proliferative diabetic retinopathy."
+        "text": "Fundus image with panretinal photocoagulation laser scars from proliferative diabetic retinopathy.",
     },
 ]
 
 
-# ──────────────────────────────────────────────────────────────────────────────
-# Utilities
-# ──────────────────────────────────────────────────────────────────────────────
-
 def set_seed(seed: int = 1337):
     import random
+
     random.seed(seed)
     np.random.seed(seed)
     torch.manual_seed(seed)
@@ -98,20 +72,18 @@ def ensure_outdir(path: Path):
 
 
 def configure_matplotlib():
-    plt.rcParams.update({
-        "font.size": 8,
-        "axes.labelsize": 8,
-        "axes.titlesize": 9,
-        "xtick.labelsize": 7,
-        "ytick.labelsize": 7,
-        "legend.fontsize": 7,
-        "figure.dpi": 150,
-    })
+    plt.rcParams.update(
+        {
+            "font.size": 8,
+            "axes.labelsize": 8,
+            "axes.titlesize": 9,
+            "xtick.labelsize": 7,
+            "ytick.labelsize": 7,
+            "legend.fontsize": 7,
+            "figure.dpi": 150,
+        }
+    )
 
-
-# ──────────────────────────────────────────────────────────────────────────────
-# Data loading
-# ──────────────────────────────────────────────────────────────────────────────
 
 def load_eyeqc_csv(
     csv_path: Path,
@@ -138,10 +110,6 @@ def load_eyeqc_csv(
     print(f"[load_eyeqc_csv] Loaded {len(df)} rows with image + EyeQC.")
     return df
 
-
-# ──────────────────────────────────────────────────────────────────────────────
-# EyeCLIP model + encoders
-# ──────────────────────────────────────────────────────────────────────────────
 
 def load_eyeclip_model(device: torch.device):
     print("[load_eyeclip_model] Loading EyeCLIP ViT-B/32...")
@@ -195,12 +163,8 @@ def encode_prompt(
     with torch.no_grad():
         feat = model.encode_text(tokens)
         feat = feat / feat.norm(dim=-1, keepdim=True)
-    return feat  # (1, D)
+    return feat
 
-
-# ──────────────────────────────────────────────────────────────────────────────
-# EyeQC weighting / gating
-# ──────────────────────────────────────────────────────────────────────────────
 
 def compute_quality_weights(
     eyeqc: np.ndarray,
@@ -232,15 +196,11 @@ def compute_quality_mask(
     return q >= threshold
 
 
-# ──────────────────────────────────────────────────────────────────────────────
-# Retrieval core (for a single prompt)
-# ──────────────────────────────────────────────────────────────────────────────
-
 def retrieve_for_prompt(
-    text_feat: torch.Tensor,          # (1, D)
-    img_feats: torch.Tensor,          # (N, D)
-    quality_weights: torch.Tensor,    # (N,)
-    quality_mask: torch.Tensor,       # (N,)
+    text_feat: torch.Tensor,
+    img_feats: torch.Tensor,
+    quality_weights: torch.Tensor,
+    quality_mask: torch.Tensor,
     ks: List[int],
 ) -> Dict[str, Dict[int, np.ndarray]]:
     """
@@ -253,18 +213,15 @@ def retrieve_for_prompt(
         results[method][k] = top-k indices (numpy array)
     """
     with torch.no_grad():
-        sim_base = (100.0 * text_feat @ img_feats.T).squeeze(0)  # (N,)
+        sim_base = (100.0 * text_feat @ img_feats.T).squeeze(0)
 
-    # Baseline
     _, idx_base = sim_base.topk(k=max(ks))
     idx_base = idx_base.cpu().numpy()
 
-    # EyeQC-weighted
     sim_weighted = sim_base * quality_weights
     _, idx_weighted = sim_weighted.topk(k=max(ks))
     idx_weighted = idx_weighted.cpu().numpy()
 
-    # EyeQC-gated (mask low-quality)
     sim_gated = sim_base.clone()
     sim_gated[~quality_mask] = -1e9
     if (~quality_mask).all().item():
@@ -282,10 +239,6 @@ def retrieve_for_prompt(
         results[name] = {k: full_idx[:k] for k in ks}
     return results
 
-
-# ──────────────────────────────────────────────────────────────────────────────
-# Evaluation: mean EyeQC@K + qualitative grids
-# ──────────────────────────────────────────────────────────────────────────────
 
 def evaluate_prompts(
     model,
@@ -309,12 +262,8 @@ def evaluate_prompts(
     eyeqc = df[eyeqc_col].to_numpy()
     eyeqc_tensor = torch.as_tensor(eyeqc, dtype=torch.float32, device=device)
 
-    quality_weights = compute_quality_weights(
-        eyeqc=eyeqc, alpha=quality_alpha, device=device
-    )
-    quality_mask = compute_quality_mask(
-        eyeqc=eyeqc, threshold=quality_threshold, device=device
-    )
+    quality_weights = compute_quality_weights(eyeqc=eyeqc, alpha=quality_alpha, device=device)
+    quality_mask = compute_quality_mask(eyeqc=eyeqc, threshold=quality_threshold, device=device)
 
     rows = []
     for prompt_spec in prompts:
@@ -338,13 +287,15 @@ def evaluate_prompts(
                     mean_q = np.nan
                 else:
                     mean_q = float(eyeqc_tensor[idx].mean().cpu().item())
-                rows.append({
-                    "prompt_id": pid,
-                    "prompt_text": text,
-                    "method": method,
-                    "k": k,
-                    "mean_eyeqc_topk": mean_q,
-                })
+                rows.append(
+                    {
+                        "prompt_id": pid,
+                        "prompt_text": text,
+                        "method": method,
+                        "k": k,
+                        "mean_eyeqc_topk": mean_q,
+                    }
+                )
 
     summary_df = pd.DataFrame(rows)
     return summary_df
@@ -361,7 +312,6 @@ def plot_mean_eyeqc(summary_df: pd.DataFrame, outdir: Path):
     configure_matplotlib()
 
     prompts = summary_df["prompt_id"].unique()
-    ks = sorted(summary_df["k"].unique())
     methods = summary_df["method"].unique()
 
     for pid in prompts:
@@ -417,13 +367,8 @@ def save_qualitative_panels(
     configure_matplotlib()
 
     eyeqc = df[eyeqc_col].to_numpy()
-    eyeqc_tensor = torch.as_tensor(eyeqc, dtype=torch.float32, device=device)
-    quality_weights = compute_quality_weights(
-        eyeqc=eyeqc, alpha=quality_alpha, device=device
-    )
-    quality_mask = compute_quality_mask(
-        eyeqc=eyeqc, threshold=quality_threshold, device=device
-    )
+    quality_weights = compute_quality_weights(eyeqc=eyeqc, alpha=quality_alpha, device=device)
+    quality_mask = compute_quality_mask(eyeqc=eyeqc, threshold=quality_threshold, device=device)
 
     for prompt_spec in prompts:
         pid = prompt_spec["id"]
@@ -446,7 +391,8 @@ def save_qualitative_panels(
         rows = 3
         cols = k
         fig, axes = plt.subplots(
-            rows, cols,
+            rows,
+            cols,
             figsize=(cols * 1.4, rows * 1.4),
         )
 
@@ -484,37 +430,54 @@ def save_qualitative_panels(
         plt.close(fig)
 
 
-# ──────────────────────────────────────────────────────────────────────────────
-# CLI / main
-# ──────────────────────────────────────────────────────────────────────────────
-
 def parse_args():
     ap = argparse.ArgumentParser(
         description="EyeQC-aware EyeCLIP retrieval using internal clinical prompts (no text_col needed)."
     )
-    ap.add_argument("--csv", type=str, required=True,
-                    help="Path to eyeqc_master_modules CSV with image_path + EyeQC_composite.")
-    ap.add_argument("--image_col", type=str, default="image_path",
-                    help="Column containing full image paths.")
-    ap.add_argument("--eyeqc_col", type=str, default="EyeQC_composite",
-                    help="Column containing EyeQC composite score.")
-    ap.add_argument("--outdir", type=str, required=True,
-                    help="Output directory.")
-    ap.add_argument("--batch_size", type=int, default=64,
-                    help="Batch size for image encoding.")
-    ap.add_argument("--quality_alpha", type=float, default=2.0,
-                    help="Sharpness of EyeQC weighting.")
-    ap.add_argument("--quality_threshold", type=float, default=0.4,
-                    help="Hard threshold for EyeQC gating.")
-    ap.add_argument("--seed", type=int, default=1337,
-                    help="Random seed.")
-    ap.add_argument("--dataset_col", type=str, default=None,
-                    help="Optional column that indicates dataset name (e.g., 'dataset').")
-    ap.add_argument("--dataset_value", type=str, default=None,
-                    help="If set, keep only rows where dataset_col == dataset_value.")
-    ap.add_argument("--max_images", type=int, default=None,
-                    help="If set, randomly subsample this many images after filtering.")
+    ap.add_argument(
+        "--csv",
+        type=str,
+        required=True,
+        help="Path to eyeqc_master_modules CSV with image_path + EyeQC_composite.",
+    )
+    ap.add_argument(
+        "--image_col", type=str, default="image_path", help="Column containing full image paths."
+    )
+    ap.add_argument(
+        "--eyeqc_col",
+        type=str,
+        default="EyeQC_composite",
+        help="Column containing EyeQC composite score.",
+    )
+    ap.add_argument("--outdir", type=str, required=True, help="Output directory.")
+    ap.add_argument("--batch_size", type=int, default=64, help="Batch size for image encoding.")
+    ap.add_argument(
+        "--quality_alpha", type=float, default=2.0, help="Sharpness of EyeQC weighting."
+    )
+    ap.add_argument(
+        "--quality_threshold", type=float, default=0.4, help="Hard threshold for EyeQC gating."
+    )
+    ap.add_argument("--seed", type=int, default=1337, help="Random seed.")
+    ap.add_argument(
+        "--dataset_col",
+        type=str,
+        default=None,
+        help="Optional column that indicates dataset name (e.g., 'dataset').",
+    )
+    ap.add_argument(
+        "--dataset_value",
+        type=str,
+        default=None,
+        help="If set, keep only rows where dataset_col == dataset_value.",
+    )
+    ap.add_argument(
+        "--max_images",
+        type=int,
+        default=None,
+        help="If set, randomly subsample this many images after filtering.",
+    )
     return ap.parse_args()
+
 
 def main():
     args = parse_args()
@@ -526,14 +489,12 @@ def main():
     outdir = Path(args.outdir)
     ensure_outdir(outdir)
 
-    # 1. Load EyeQC CSV
     df = load_eyeqc_csv(
         csv_path=csv_path,
         image_col=args.image_col,
         eyeqc_col=args.eyeqc_col,
     )
 
-    # NEW: filter to a single dataset if requested
     if args.dataset_col is not None and args.dataset_value is not None:
         if args.dataset_col not in df.columns:
             raise ValueError(f"dataset_col='{args.dataset_col}' not found in CSV.")
@@ -541,14 +502,12 @@ def main():
         df = df[df[args.dataset_col] == args.dataset_value].reset_index(drop=True)
         print(f"[main] Filtered to dataset={args.dataset_value}: {before} → {len(df)} rows")
 
-    # NEW: optional random subsample for quick test
     if args.max_images is not None and len(df) > args.max_images:
         df = df.sample(n=args.max_images, random_state=args.seed).reset_index(drop=True)
         print(f"[main] Subsampled to {len(df)} images for quick run.")
 
     image_paths = df[args.image_col].tolist()
 
-    # 2. Load EyeCLIP + encode images
     model, preprocess = load_eyeclip_model(device=device)
     img_feats = encode_images(
         model=model,
@@ -558,7 +517,6 @@ def main():
         batch_size=args.batch_size,
     )
 
-    # 3. Evaluate prompts: mean EyeQC@K
     ks = [5, 10, 20]
     summary_df = evaluate_prompts(
         model=model,
@@ -576,10 +534,8 @@ def main():
     summary_df.to_csv(summary_csv, index=False)
     print(f"[main] Saved summary to {summary_csv}")
 
-    # 4. Plots – mean EyeQC@K per prompt
     plot_mean_eyeqc(summary_df, outdir=outdir)
 
-    # 5. Qualitative panels for each prompt
     panels_dir = outdir / "panels"
     save_qualitative_panels(
         df=df,
@@ -598,7 +554,9 @@ def main():
     print("[main] Done. You now have:")
     print("  - prompt_retrieval_eyeqc_summary.csv   (mean EyeQC@K per prompt, per method)")
     print("  - mean_eyeqc_*.png                     (per-prompt quality curves)")
-    print("  - panels/panel_*.png                   (baseline vs EyeQC-aware grids for reader study)")
+    print(
+        "  - panels/panel_*.png                   (baseline vs EyeQC-aware grids for reader study)"
+    )
 
 
 if __name__ == "__main__":

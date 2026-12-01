@@ -1,42 +1,32 @@
-# Dataset manifest
+# Data
 
-The EyeQC master table (thesis Table 3.1) is built from 12 fundus cohorts.
-**The raw images themselves are not redistributed here** - obtain each from
-its own source and place it under a common root (`--image-root` for
-`src/preprocessing/extract_metrics.py`); a sample `datasets.json` mapping is
-provided in this folder for that purpose.
+The EyeQC master table is built from 12 fundus cohorts (thesis Table 3.1). The images are not
+redistributed here. Obtain each cohort from its own source and place it under one root folder,
+which is passed as `--image-root` to `src/preprocessing/extract_metrics.py`. [`datasets.json`](datasets.json)
+maps each cohort to its folder.
 
-You only need to do that if you're rebuilding the master table from scratch.
-`master_tables/README.md` in this same folder documents the schema of every
-table the H1-H7 scripts expect (the master quality-axis/module table,
-handcrafted metrics, EyeCLIP embeddings, splits, FIQS human labels) — the
-bulk files themselves are archived outside this repository rather than
-committed here, both for size and because several of them carry UK Biobank /
-AREDS pseudonymous participant filenames that must not be redistributed
-outside an approved research environment (see that folder's README for the
-full governance note). Rebuilding them from raw images via the pipeline
-below reproduces them exactly, which was independently verified during
-curation (`NOTES_ON_CURATION.md`).
+You only need the images to rebuild the master table from scratch. The tables that the H1 to H7
+scripts read are described in [`master_tables/README.md`](master_tables/README.md); the large files
+are kept outside this repository.
 
 | Dataset | Access | Notes |
 |---|---|---|
 | AI-READI | Public (AI-READI consortium) | |
-| AREDS | Controlled (dbGaP) | Requires an approved data access request. |
-| UK Biobank (UKB) | Controlled | Requires an approved UK Biobank application; fundus images are under Category 100017 (fields 21015/21016 for BCVA). |
+| AREDS | Controlled (dbGaP) | Needs an approved data access request. |
+| UK Biobank (UKB) | Controlled | Needs an approved application. Fundus images are in Category 100017, and best-corrected visual acuity is in fields 21015 and 21016. |
 | MESSIDOR | Public | |
-| APTOS | Public (Kaggle "APTOS 2019 Blindness Detection") | Ships with `train.csv`/`test.csv` used directly by `h3_harmonization.py`. |
-| EyePACS | Public (Kaggle "Diabetic Retinopathy Detection" / EyePACS) | |
-| FIQS | Restricted / by request from the originating study | Used only for human-label alignment in H1/H2 (`--fiqs-csv`); optional. |
-| MSHF | Restricted / institutional | Includes human quality-rating ground truth. |
-| Real_Fundus | Public/aggregated real-world set | |
+| APTOS | Public (Kaggle, APTOS 2019 Blindness Detection) | `train.csv` and `test.csv` are read by `h3_harmonization.py`. |
+| EyePACS | Public (Kaggle, Diabetic Retinopathy Detection) | |
+| FIQS | Restricted, from the originating study | Human quality labels, used only for the FIQS alignment in H1 and H2 (`--fiqs-csv`). |
+| MSHF | Restricted, institutional | Includes human quality ratings. |
+| Real Fundus | Public, aggregated | |
 | REFUGE2 | Public | |
 | RFMiD | Public | |
-| ORD | Public (Kaggle "Ocular Disease Recognition (ODIR-5K)") | "ORD" is this thesis's shorthand for ODIR-5K; `full_df.csv`'s `filepath` column and its N/D/G/C/A/H/M/O label columns are ODIR-5K's own schema. Thesis Table 3.1's "internal institutional" description for this row is a documentation slip - the underlying data is public, not institutional. |
+| ORD | Public (Kaggle, ODIR-5K) | "ORD" is the thesis shorthand for ODIR-5K. Table 3.1 describes this row as an institutional dataset, which is a documentation slip. |
 
 ## Expected layout
 
-`extract_metrics.py` resolves every path in `datasets.json` under
-`--image-root`, e.g.:
+`extract_metrics.py` resolves every folder in `datasets.json` under `--image-root`:
 
 ```
 <image-root>/
@@ -44,7 +34,7 @@ curation (`NOTES_ON_CURATION.md`).
   AREDS/images/*.jpg
   UKB/images/*.png
   MESSIDOR/images/*.jpg
-  APTOS/images/*.png   (+ APTOS/train.csv, APTOS/test.csv)
+  APTOS/images/*.png        (and APTOS/train.csv, APTOS/test.csv)
   EyePACS/train/*.jpeg
   EyePACS/test/*.jpeg
   FIQSDataset/images/*.jpg
@@ -55,14 +45,9 @@ curation (`NOTES_ON_CURATION.md`).
   ORD/images/*.jpg
 ```
 
-See `datasets.json` in this folder for the exact mapping consumed by
-`extract_metrics.py --datasets-json`.
+## UK Biobank and AREDS data
 
-## UK Biobank / AREDS derived data
-
-Any file you generate that carries UK Biobank or AREDS participant-level
-identifiers (a merged EyeQC+VA table, a per-image predictions CSV, etc.)
-must stay inside your approved research environment per those cohorts' data
-use agreements. Only aggregate, participant-free summaries (as in
-`results/h4/`) are safe to publish. See the README's "UK Biobank / AREDS
-data governance" section.
+Files that carry UK Biobank or AREDS participant identifiers, such as a merged EyeQC and visual
+acuity table or a per-image prediction file, must stay inside your approved research environment
+under the data use agreements of those cohorts. Only aggregate, participant-free summaries, like
+those in `results/h4/`, can be shared.

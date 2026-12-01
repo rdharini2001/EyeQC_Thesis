@@ -1,32 +1,19 @@
 #!/usr/bin/env python3
-"""
-Preprocess every fundus image under a dataset root and compute the full
-handcrafted quality metric suite (thesis Section 3.2-3.3).
+r"""Preprocess every fundus image under a dataset root and compute the handcrafted quality metrics
+(thesis Sections 3.2-3.3).
 
-For each dataset in `--datasets-json` (a JSON mapping dataset_name -> one
-relative folder or a list of relative folders, all resolved under
---image-root), this script:
-  1. loads each image,
-  2. runs fundus_prep.process_without_gb (mask, crop, square-pad),
-  3. resizes to 800x800,
-  4. computes quality_metrics.compute_quality_metrics,
-  5. appends a row to --out-csv (dataset, image_id, image_path, <metrics>).
-
-Supports resuming: images already present in --out-csv (by image_path) are
-skipped, and results are flushed to disk every 100 images.
+For each dataset in --datasets-json (a mapping from dataset name to one folder or a list of
+folders, resolved under --image-root) the script loads each image, builds the fundus mask,
+crops and pads it to a square (fundus_prep.process_without_gb), resizes it to 800 x 800, computes
+quality_metrics.compute_quality_metrics and appends a row (dataset, image_id, image_path,
+metrics) to --out-csv. Images already present in --out-csv are skipped, so interrupted runs can
+resume, and results are written to disk every 100 images.
 
 Example:
-    python extract_metrics.py \\
-        --image-root /data/EyeQC \\
-        --datasets-json datasets.json \\
+    python extract_metrics.py \
+        --image-root /data/EyeQC \
+        --datasets-json data/datasets.json \
         --out-csv metrics/fundus_metrics_all.csv
-
-Where datasets.json looks like:
-    {
-      "AI_READI": "AI_READI/images",
-      "UKB": ["UKB/images"],
-      "EYEPACS": ["EyePACS/train", "EyePACS/test"]
-    }
 """
 
 import argparse
@@ -66,10 +53,19 @@ def find_images(folders, image_root):
 
 def main():
     ap = argparse.ArgumentParser()
-    ap.add_argument("--image-root", required=True, help="Root directory all relative dataset paths resolve against.")
-    ap.add_argument("--datasets-json", required=True,
-                     help="JSON file mapping dataset name -> relative folder (or list of folders).")
-    ap.add_argument("--out-csv", required=True, help="Output CSV (appended/resumed if it already exists).")
+    ap.add_argument(
+        "--image-root",
+        required=True,
+        help="Root directory all relative dataset paths resolve against.",
+    )
+    ap.add_argument(
+        "--datasets-json",
+        required=True,
+        help="JSON file mapping dataset name -> relative folder (or list of folders).",
+    )
+    ap.add_argument(
+        "--out-csv", required=True, help="Output CSV (appended/resumed if it already exists)."
+    )
     ap.add_argument("--flush-every", type=int, default=100)
     args = ap.parse_args()
 

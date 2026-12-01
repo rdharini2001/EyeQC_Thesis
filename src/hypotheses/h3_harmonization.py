@@ -1,40 +1,30 @@
 #!/usr/bin/env python3
-"""
-Hypothesis 3 – EyeQC-guided harmonization vs classical ComBat-style LS harmonization
+"""H3: EyeQC-guided harmonization compared with classical ComBat-style location-scale
+harmonization (thesis Section 4.3).
 
-H3. EyeQC/EyeCLIP-space harmonization reduces batch (site/scanner) effects more
-    effectively than classical ComBat-style harmonization on handcrafted metrics,
-    while preserving disease signal (DR) for APTOS.
+The question is whether harmonizing in the joint EyeQC and EyeCLIP representation reduces
+site-associated variation while preserving the disease signal for referable diabetic retinopathy
+on APTOS. Three experiments are run:
+    1. clustering of images before and after harmonization,
+    2. site-ID prediction from each representation,
+    3. preservation of the DR signal across APTOS pseudo-batches.
 
-Inputs (adapt paths as needed):
-    - eyeqc_master_modules.csv  : metrics + EyeQC modules + embeddings + dataset
-    - fundus_metrics_all.csv    : handcrafted metrics per image
-    - train.csv                 : APTOS DR labels (id_code, diagnosis)
+Harmonization parameters are always fitted on training folds and applied to held-out folds.
 
-Outputs (default):
-    ./eyeqc_h3_outputs/
-        - H3_clustering_PCA_UMAP.png
-        - H3_batch_separability_forest.png
-        - H3_disease_auc_global_forest.png
-        - H3_disease_auc_by_pseudo_batch.png
-        - batch_separability_auc.csv
-        - disease_auc_summary.csv
-        - disease_auc_by_pseudo_batch.csv
+Inputs:
+    eyeqc_master_modules.csv  metrics, EyeQC modules, embeddings and dataset
+    fundus_metrics_all.csv    handcrafted metrics per image
+    train.csv                 APTOS labels (id_code, diagnosis)
 
-This script is leakage-free in how it handles disease prediction:
-    - DR classification uses stratified CV
-    - Batch harmonization parameters are ALWAYS fit on training folds only
-      and then applied to held-out folds.
+Outputs (in --outdir): H3_clustering_PCA_UMAP.png, H3_batch_separability_forest.png,
+H3_disease_auc_global_forest.png, H3_disease_auc_by_pseudo_batch.png, batch_separability_auc.csv,
+disease_auc_summary.csv and disease_auc_by_pseudo_batch.csv.
 
-NOTE: the multi-class LogisticRegression calls below omit `multi_class=`
-(originally "ovr") because scikit-learn removed that constructor argument
-in newer releases (multinomial/softmax is now the only option for
-multi_class problems); this is a library-version compatibility fix, not a
-change to the leakage-free design above.
+The multinomial LogisticRegression calls omit the multi_class argument, which recent
+scikit-learn releases removed.
 """
 
 import argparse
-import os
 from pathlib import Path
 from typing import Dict, List, Tuple
 
@@ -50,17 +40,16 @@ from sklearn.metrics import roc_auc_score
 from sklearn.model_selection import StratifiedKFold
 from sklearn.cluster import KMeans
 
-# Optional: UMAP for prettier low-dimensional structure
+# UMAP is optional and only used for the low-dimensional plots
 try:
     import umap
+
     HAS_UMAP = True
 except ImportError:
     HAS_UMAP = False
 
 
-# -----------------------------------------------------------------------------
-# CONFIG (populated from CLI args in main())
-# -----------------------------------------------------------------------------
+# Configuration (populated from the command line in main)
 
 EYEQC_MASTER_CSV: Path
 FUNDUS_METRICS_CSV: Path
@@ -69,14 +58,13 @@ OUTDIR: Path
 
 RANDOM_STATE = 42
 
-# For plotting speed, limit per-site samples in clustering visualization
 MAX_PER_SITE_FOR_PLOTS = 1500
 
-# Number of pseudo-batches (pseudo-sites) within APTOS for disease-signal experiment
+# Pseudo-batches (pseudo-sites) within APTOS for the disease-signal experiment
 N_PSEUDO_BATCHES = 3
 
-N_CV_FOLDS_SITE = 5   # for batch-separability experiment
-N_CV_FOLDS_DR = 5     # for DR classification
+N_CV_FOLDS_SITE = 5
+N_CV_FOLDS_DR = 5
 
 
 def drop_non_finite_rows(df: pd.DataFrame, cols: List[str], desc: str = "") -> pd.DataFrame:
@@ -95,31 +83,34 @@ def drop_non_finite_rows(df: pd.DataFrame, cols: List[str], desc: str = "") -> p
     df = df.loc[mask].reset_index(drop=True)
     n_after = df.shape[0]
     if desc:
-        print(f"[{desc}] Dropped {n_before - n_after} rows with NaN/inf in selected features "
-              f"({n_after} remaining).")
+        print(
+            f"[{desc}] Dropped {n_before - n_after} rows with NaN/inf in selected features "
+            f"({n_after} remaining)."
+        )
     return df
 
 
-# -----------------------------------------------------------------------------
-# PLOTTING STYLE HELPERS
-# -----------------------------------------------------------------------------
+# Plotting helpers
+
 
 def set_plot_style():
     """Global Matplotlib style for small, clean clinical plots."""
     mpl.rcdefaults()
     plt.style.use("seaborn-v0_8-whitegrid")
 
-    mpl.rcParams.update({
-        "figure.dpi": 150,
-        "font.size": 7,
-        "axes.titlesize": 8,
-        "axes.labelsize": 7,
-        "xtick.labelsize": 7,
-        "ytick.labelsize": 7,
-        "legend.fontsize": 7,
-        "axes.spines.top": False,
-        "axes.spines.right": False,
-    })
+    mpl.rcParams.update(
+        {
+            "figure.dpi": 150,
+            "font.size": 7,
+            "axes.titlesize": 8,
+            "axes.labelsize": 7,
+            "xtick.labelsize": 7,
+            "ytick.labelsize": 7,
+            "legend.fontsize": 7,
+            "axes.spines.top": False,
+            "axes.spines.right": False,
+        }
+    )
 
 
 def scatter_by_category(
@@ -136,7 +127,7 @@ def scatter_by_category(
     cats = categories.astype(str)
     unique_cats = sorted(cats.unique())
     for cat in unique_cats:
-        mask = (cats == cat)
+        mask = cats == cat
         ax.scatter(
             emb[mask, 0],
             emb[mask, 1],
@@ -148,7 +139,6 @@ def scatter_by_category(
     ax.set_xlabel(xlabel)
     ax.set_ylabel(ylabel)
 
-    # Legend outside right
     ax.legend(
         title=categories.name,
         loc="center left",
@@ -199,9 +189,8 @@ def forest_plot_auc(
     ax.set_title(title)
 
 
-# -----------------------------------------------------------------------------
-# BATCH HARMONIZATION: COMBAT-LIKE LOCATION-SCALE
-# -----------------------------------------------------------------------------
+# Location-scale (ComBat-style) batch harmonization
+
 
 def fit_batch_ls_params(
     X: pd.DataFrame,
@@ -219,7 +208,6 @@ def fit_batch_ls_params(
     batch = batch.astype(str)
     unique_batches = batch.unique()
 
-    # Global moments
     global_mean = X.mean(axis=0)
     global_std = X.std(axis=0, ddof=1).replace(0, 1e-8)
 
@@ -227,7 +215,7 @@ def fit_batch_ls_params(
     batch_stds = {}
 
     for b in unique_batches:
-        mask = (batch == b)
+        mask = batch == b
         X_b = X.loc[mask]
         m_b = X_b.mean(axis=0)
         s_b = X_b.std(axis=0, ddof=1).replace(0, 1e-8)
@@ -258,7 +246,7 @@ def apply_batch_ls(
     b_stds = params["batch_stds"]
     cols = params["feature_names"]
 
-    X = X[cols]  # ensure consistent ordering
+    X = X[cols]
     X_adj = pd.DataFrame(index=X.index, columns=cols, dtype=float)
 
     for b, idx in batch.groupby(batch).groups.items():
@@ -270,9 +258,8 @@ def apply_batch_ls(
     return X_adj
 
 
-# -----------------------------------------------------------------------------
-# MULTI-CLASS ROC AUC
-# -----------------------------------------------------------------------------
+# Multi-class ROC AUC
+
 
 def multiclass_auc(
     y_true: np.ndarray,
@@ -286,16 +273,14 @@ def multiclass_auc(
     return roc_auc_score(y_bin, y_proba, average="macro", multi_class="ovr")
 
 
-# -----------------------------------------------------------------------------
-# DATA LOADING & FEATURE DEFINITIONS
-# -----------------------------------------------------------------------------
+# Data loading and feature definitions
+
 
 def load_eyeqc_and_metrics() -> Tuple[pd.DataFrame, pd.DataFrame]:
     print("Loading EyeQC master and handcrafted metrics...")
     eyeqc = pd.read_csv(EYEQC_MASTER_CSV, low_memory=False)
     metrics = pd.read_csv(FUNDUS_METRICS_CSV, low_memory=False)
 
-    # Sanity: align by dataset + image_id
     common_cols = ["dataset", "image_id", "image_path"]
     merged = eyeqc.merge(
         metrics,
@@ -314,15 +299,20 @@ def define_feature_sets(df: pd.DataFrame) -> Dict[str, List[str]]:
         - eyeqc_modules
         - embeddings
     """
-    # Handcrafted metrics: use the fundus metrics list
     handcrafted_cols = [
-        "intensity_mean", "intensity_std",
+        "intensity_mean",
+        "intensity_std",
         "illumination_nonuniformity",
         "radial_vignetting",
-        "tenengrad", "laplacian_var", "edge_density",
+        "tenengrad",
+        "laplacian_var",
+        "edge_density",
         "saturation_fraction",
-        "r_mean", "g_mean", "b_mean",
-        "color_cast_rg", "color_cast_rb",
+        "r_mean",
+        "g_mean",
+        "b_mean",
+        "color_cast_rg",
+        "color_cast_rb",
         "fundus_fill_ratio",
         "dark_border_ratio",
         "entropy",
@@ -360,9 +350,8 @@ def define_feature_sets(df: pd.DataFrame) -> Dict[str, List[str]]:
     return feature_sets
 
 
-# -----------------------------------------------------------------------------
-# EXPERIMENT 1: PRE- vs POST-HARM CLUSTERING
-# -----------------------------------------------------------------------------
+# Experiment 1: clustering before and after harmonization
+
 
 def balanced_sample_by_site(
     df: pd.DataFrame,
@@ -386,7 +375,6 @@ def experiment1_clustering(
 
     set_plot_style()
 
-    # Filter out very small datasets to keep plots interpretable
     site_counts = merged["dataset"].value_counts()
     keep_sites = site_counts[site_counts >= 500].index.tolist()
     df_site = merged[merged["dataset"].isin(keep_sites)].copy()
@@ -397,23 +385,18 @@ def experiment1_clustering(
     eyeqc_cols = feature_sets["eyeqc_modules"]
     emb_cols = feature_sets["embeddings"]
 
-    # ---- NEW: drop rows with NaN/inf in ANY of the used features
     all_cols = hand_cols + eyeqc_cols + emb_cols
     df_site = drop_non_finite_rows(df_site, all_cols, desc="Exp1 clustering")
 
-    # Raw feature matrices
     X_hand_raw = df_site[hand_cols].astype(float)
     X_eyeqc_raw = df_site[eyeqc_cols + emb_cols].astype(float)
 
-    # ComBat-style LS on handcrafted metrics (site = dataset)
     params_hand = fit_batch_ls_params(X_hand_raw, df_site["dataset"])
     X_hand_harm = apply_batch_ls(X_hand_raw, df_site["dataset"], params_hand)
 
-    # EyeQC/EyeCLIP-space harmonization on EyeQC modules + embeddings
     params_eye = fit_batch_ls_params(X_eyeqc_raw, df_site["dataset"])
     X_eye_harm = apply_batch_ls(X_eyeqc_raw, df_site["dataset"], params_eye)
 
-    # PCA and optional UMAP
     def compute_pca(X: np.ndarray, n_components=2):
         Xs = StandardScaler().fit_transform(X)
         pca = PCA(n_components=n_components, random_state=RANDOM_STATE)
@@ -431,7 +414,6 @@ def experiment1_clustering(
         )
         return reducer.fit_transform(Xs)
 
-    # Prepare figure grid: 4 panels (2x2)
     fig, axes = plt.subplots(
         nrows=2,
         ncols=2,
@@ -441,7 +423,6 @@ def experiment1_clustering(
 
     ds = df_site["dataset"]
 
-    # Panel 1: PCA raw handcrafted
     emb_pca_hand_raw = compute_pca(X_hand_raw.values)
     scatter_by_category(
         axes[0, 0],
@@ -450,7 +431,6 @@ def experiment1_clustering(
         title="PCA – Raw handcrafted metrics",
     )
 
-    # Panel 2: PCA ComBat-harmonized handcrafted
     emb_pca_hand_harm = compute_pca(X_hand_harm.values)
     scatter_by_category(
         axes[0, 1],
@@ -459,7 +439,6 @@ def experiment1_clustering(
         title="PCA – ComBat-style LS on handcrafted",
     )
 
-    # Panel 3: UMAP raw EyeQC+embeddings
     if HAS_UMAP:
         emb_umap_eye_raw = compute_umap(X_eyeqc_raw.values)
         scatter_by_category(
@@ -477,7 +456,6 @@ def experiment1_clustering(
             title="PCA – Raw EyeQC modules + embeddings",
         )
 
-    # Panel 4: UMAP EyeQC harmonized
     if HAS_UMAP:
         emb_umap_eye_harm = compute_umap(X_eye_harm.values)
         scatter_by_category(
@@ -507,10 +485,7 @@ def experiment1_clustering(
     print(f"Saved clustering figure to {outpath}")
 
 
-
-# -----------------------------------------------------------------------------
-# EXPERIMENT 2: QUANTITATIVE BATCH SEPARABILITY (SITE PREDICTION)
-# -----------------------------------------------------------------------------
+# Experiment 2: quantitative batch separability (site prediction)
 def experiment2_batch_separability(
     merged: pd.DataFrame,
     feature_sets: Dict[str, List[str]],
@@ -523,23 +498,20 @@ def experiment2_batch_separability(
     eyeqc_cols = feature_sets["eyeqc_modules"]
     emb_cols = feature_sets["embeddings"]
 
-    # Use all datasets with enough samples
     site_counts = merged["dataset"].value_counts()
     keep_sites = site_counts[site_counts >= 500].index.tolist()
     df_site = merged[merged["dataset"].isin(keep_sites)].copy()
     print(f"Site separability on {len(keep_sites)} datasets, {df_site.shape[0]} samples.")
 
-    # ---- Drop rows with NaN/inf in used features
     all_cols = hand_cols + eyeqc_cols + emb_cols
     df_site = drop_non_finite_rows(df_site, all_cols, desc="Exp2 batch separability")
 
     y_site = df_site["dataset"].values
     classes_site = sorted(np.unique(y_site))
 
-    # Base matrices
     X_hand = df_site[hand_cols].astype(float)
     X_eyeqc = df_site[eyeqc_cols + emb_cols].astype(float)
-    X_eyeqc_raw = X_eyeqc  # clarity
+    X_eyeqc_raw = X_eyeqc
 
     skf = StratifiedKFold(
         n_splits=N_CV_FOLDS_SITE,
@@ -553,17 +525,16 @@ def experiment2_batch_separability(
     for fold_idx, (tr_idx, te_idx) in enumerate(skf.split(X_hand, y_site)):
         print(f"  Fold {fold_idx+1}/{N_CV_FOLDS_SITE}...")
 
-        # Slice while keeping original indices
         Xh_tr = X_hand.iloc[tr_idx].copy()
         Xh_te = X_hand.iloc[te_idx].copy()
         site_tr = y_site[tr_idx]
         site_te = y_site[te_idx]
 
-        # IMPORTANT: make batch Series aligned with X indices
+        # Keep the batch series aligned with the row indices of X
         batch_tr_hand = pd.Series(site_tr, index=Xh_tr.index)
         batch_te_hand = pd.Series(site_te, index=Xh_te.index)
 
-        # --- 1) Raw handcrafted
+        # 1) Raw handcrafted
         scaler = StandardScaler()
         Xh_tr_s = scaler.fit_transform(Xh_tr)
         Xh_te_s = scaler.transform(Xh_te)
@@ -577,7 +548,7 @@ def experiment2_batch_separability(
         auc = multiclass_auc(site_te, proba, classes_site)
         auc_records.append({"method": "Raw handcrafted", "fold": fold_idx, "auc": auc})
 
-        # --- 2) ComBat-LS on handcrafted metrics ONLY
+        # 2) ComBat-LS on handcrafted metrics only
         params_hand = fit_batch_ls_params(Xh_tr, batch_tr_hand)
         Xh_tr_ls = apply_batch_ls(Xh_tr, batch_tr_hand, params_hand)
         Xh_te_ls = apply_batch_ls(Xh_te, batch_te_hand, params_hand)
@@ -595,7 +566,7 @@ def experiment2_batch_separability(
         auc = multiclass_auc(site_te, proba, classes_site)
         auc_records.append({"method": "ComBat-LS handcrafted", "fold": fold_idx, "auc": auc})
 
-        # --- 3) Raw EyeQC modules + embeddings
+        # 3) Raw EyeQC modules + embeddings
         Xe_tr = X_eyeqc_raw.iloc[tr_idx].copy()
         Xe_te = X_eyeqc_raw.iloc[te_idx].copy()
         batch_tr_eye = pd.Series(site_tr, index=Xe_tr.index)
@@ -614,7 +585,7 @@ def experiment2_batch_separability(
         auc = multiclass_auc(site_te, proba, classes_site)
         auc_records.append({"method": "Raw EyeQC+emb", "fold": fold_idx, "auc": auc})
 
-        # --- 4) EyeQC-LS on EyeQC modules + embeddings
+        # 4) EyeQC-LS on EyeQC modules + embeddings
         params_eye = fit_batch_ls_params(Xe_tr, batch_tr_eye)
         Xe_tr_ls = apply_batch_ls(Xe_tr, batch_tr_eye, params_eye)
         Xe_te_ls = apply_batch_ls(Xe_te, batch_te_eye, params_eye)
@@ -636,7 +607,6 @@ def experiment2_batch_separability(
     auc_df.to_csv(OUTDIR / "batch_separability_auc.csv", index=False)
     print("Saved batch separability AUCs to batch_separability_auc.csv")
 
-    # Aggregate stats
     stats_list = []
     for method in methods:
         vals = auc_df.loc[auc_df["method"] == method, "auc"].values
@@ -661,9 +631,8 @@ def experiment2_batch_separability(
     print(f"Saved batch separability forest plot to {outpath}")
 
 
-# -----------------------------------------------------------------------------
-# EXPERIMENT 3: PRESERVATION OF DISEASE SIGNAL (APTOS DR)
-# -----------------------------------------------------------------------------
+# Experiment 3: preservation of disease signal (APTOS DR)
+
 
 def load_aptos_with_features(
     merged: pd.DataFrame,
@@ -675,7 +644,6 @@ def load_aptos_with_features(
     aptos_df = merged[merged["dataset"] == "APTOS"].copy()
 
     train = pd.read_csv(APTOS_TRAIN_CSV)
-    # id_code corresponds to image_id
     df = aptos_df.merge(
         train,
         left_on="image_id",
@@ -700,7 +668,9 @@ def make_pseudo_batches(df: pd.DataFrame, feature_sets: Dict[str, List[str]]) ->
         "radial_vignetting",
         "fundus_fill_ratio",
         "dark_border_ratio",
-        "r_mean", "g_mean", "b_mean",
+        "r_mean",
+        "g_mean",
+        "b_mean",
     ]
     cluster_cols = [c for c in cluster_cols if c in df.columns]
 
@@ -737,12 +707,9 @@ def experiment3_disease_signal(
     eyeqc_cols = feature_sets["eyeqc_modules"]
     emb_cols = feature_sets["embeddings"]
 
-    # ---- NEW: drop rows with NaN/inf in all relevant features
     all_cols = hand_cols + eyeqc_cols + emb_cols
     df = drop_non_finite_rows(df, all_cols, desc="Exp3 DR disease signal")
 
-
-    # Binary clinical label: referable DR (>= 2) vs no/mild
     y = (df["diagnosis"].values >= 2).astype(int)
     pseudo_batch = df["pseudo_batch"].values
 
@@ -750,7 +717,6 @@ def experiment3_disease_signal(
     X_emb = df[emb_cols].astype(float)
     X_eyeqc = df[eyeqc_cols].astype(float)
 
-    # Unified base feature set: embeddings + handcrafted metrics
     X_base = pd.concat([X_emb, X_metrics], axis=1)
 
     skf = StratifiedKFold(
@@ -764,8 +730,8 @@ def experiment3_disease_signal(
         "ComBat-LS on metrics",
         "EyeQC-LS on embeddings",
     ]
-    auc_records = []           # global fold-level AUC
-    auc_by_batch_records = []  # per-pseudo-batch AUC on held-out samples
+    auc_records = []
+    auc_by_batch_records = []
 
     for fold_idx, (tr_idx, te_idx) in enumerate(skf.split(X_base, y)):
         print(f"  DR CV Fold {fold_idx+1}/{N_CV_FOLDS_DR}...")
@@ -776,13 +742,12 @@ def experiment3_disease_signal(
         X_base_tr = X_base.iloc[tr_idx]
         X_base_te = X_base.iloc[te_idx]
 
-        # For convenience, also slice metrics and embeddings separately for LS
         X_metrics_tr = X_metrics.iloc[tr_idx]
         X_metrics_te = X_metrics.iloc[te_idx]
         X_emb_tr = X_emb.iloc[tr_idx]
         X_emb_te = X_emb.iloc[te_idx]
 
-        # --- Method 1: Raw metrics + embeddings (no batch LS)
+        # Method 1: Raw metrics + embeddings (no batch LS)
         scaler = StandardScaler()
         X_tr = scaler.fit_transform(X_base_tr)
         X_te = scaler.transform(X_base_te)
@@ -796,20 +761,21 @@ def experiment3_disease_signal(
         auc_global = roc_auc_score(y_te, proba)
         auc_records.append({"method": "Raw (metrics+emb)", "fold": fold_idx, "auc": auc_global})
 
-        # Save per-pseudo-batch AUC
         for pb in np.unique(pb_te):
-            mask = (pb_te == pb)
+            mask = pb_te == pb
             if mask.sum() < 20 or len(np.unique(y_te[mask])) < 2:
                 continue
             auc_batch = roc_auc_score(y_te[mask], proba[mask])
-            auc_by_batch_records.append({
-                "method": "Raw (metrics+emb)",
-                "fold": fold_idx,
-                "pseudo_batch": int(pb),
-                "auc": auc_batch,
-            })
+            auc_by_batch_records.append(
+                {
+                    "method": "Raw (metrics+emb)",
+                    "fold": fold_idx,
+                    "pseudo_batch": int(pb),
+                    "auc": auc_batch,
+                }
+            )
 
-        # --- Method 2: ComBat-LS on metrics only (pseudo_batch as batch)
+        # Method 2: ComBat-LS on metrics only (pseudo_batch as batch)
 
         batch_tr_metrics = pd.Series(pb_tr, index=X_metrics_tr.index)
         batch_te_metrics = pd.Series(pb_te, index=X_metrics_te.index)
@@ -818,13 +784,12 @@ def experiment3_disease_signal(
         X_metrics_tr_ls = apply_batch_ls(X_metrics_tr, batch_tr_metrics, params_metrics)
         X_metrics_te_ls = apply_batch_ls(X_metrics_te, batch_te_metrics, params_metrics)
 
-        # Replace metrics in base with LS-harmonized ones
-        X_tr_comb = pd.concat([X_emb_tr.reset_index(drop=True),
-                               X_metrics_tr_ls.reset_index(drop=True)],
-                              axis=1)
-        X_te_comb = pd.concat([X_emb_te.reset_index(drop=True),
-                               X_metrics_te_ls.reset_index(drop=True)],
-                              axis=1)
+        X_tr_comb = pd.concat(
+            [X_emb_tr.reset_index(drop=True), X_metrics_tr_ls.reset_index(drop=True)], axis=1
+        )
+        X_te_comb = pd.concat(
+            [X_emb_te.reset_index(drop=True), X_metrics_te_ls.reset_index(drop=True)], axis=1
+        )
 
         scaler = StandardScaler()
         X_tr = scaler.fit_transform(X_tr_comb)
@@ -840,27 +805,27 @@ def experiment3_disease_signal(
         auc_records.append({"method": "ComBat-LS on metrics", "fold": fold_idx, "auc": auc_global})
 
         for pb in np.unique(pb_te):
-            mask = (pb_te == pb)
+            mask = pb_te == pb
             if mask.sum() < 20 or len(np.unique(y_te[mask])) < 2:
                 continue
             auc_batch = roc_auc_score(y_te[mask], proba[mask])
-            auc_by_batch_records.append({
-                "method": "ComBat-LS on metrics",
-                "fold": fold_idx,
-                "pseudo_batch": int(pb),
-                "auc": auc_batch,
-            })
+            auc_by_batch_records.append(
+                {
+                    "method": "ComBat-LS on metrics",
+                    "fold": fold_idx,
+                    "pseudo_batch": int(pb),
+                    "auc": auc_batch,
+                }
+            )
 
-        # --- Method 3: EyeQC-LS on embeddings (and EyeQC modules)
-        # Concatenate EyeQC modules + embeddings, harmonize in that space
-        X_eye_emb_tr = pd.concat([X_eyeqc.iloc[tr_idx].reset_index(drop=True),
-                                  X_emb_tr.reset_index(drop=True)],
-                                 axis=1)
-        X_eye_emb_te = pd.concat([X_eyeqc.iloc[te_idx].reset_index(drop=True),
-                                  X_emb_te.reset_index(drop=True)],
-                                 axis=1)
-        
-                
+        # Method 3: EyeQC-LS on embeddings (and EyeQC modules)
+        X_eye_emb_tr = pd.concat(
+            [X_eyeqc.iloc[tr_idx].reset_index(drop=True), X_emb_tr.reset_index(drop=True)], axis=1
+        )
+        X_eye_emb_te = pd.concat(
+            [X_eyeqc.iloc[te_idx].reset_index(drop=True), X_emb_te.reset_index(drop=True)], axis=1
+        )
+
         batch_tr_eye = pd.Series(pb_tr, index=X_eye_emb_tr.index)
         batch_te_eye = pd.Series(pb_te, index=X_eye_emb_te.index)
 
@@ -868,13 +833,12 @@ def experiment3_disease_signal(
         X_eye_emb_tr_ls = apply_batch_ls(X_eye_emb_tr, batch_tr_eye, params_eye)
         X_eye_emb_te_ls = apply_batch_ls(X_eye_emb_te, batch_te_eye, params_eye)
 
-        # For classification, use harmonized EyeQC+emb plus *raw* handcrafted metrics
-        X_tr_comb = pd.concat([X_eye_emb_tr_ls.reset_index(drop=True),
-                               X_metrics_tr.reset_index(drop=True)],
-                              axis=1)
-        X_te_comb = pd.concat([X_eye_emb_te_ls.reset_index(drop=True),
-                               X_metrics_te.reset_index(drop=True)],
-                              axis=1)
+        X_tr_comb = pd.concat(
+            [X_eye_emb_tr_ls.reset_index(drop=True), X_metrics_tr.reset_index(drop=True)], axis=1
+        )
+        X_te_comb = pd.concat(
+            [X_eye_emb_te_ls.reset_index(drop=True), X_metrics_te.reset_index(drop=True)], axis=1
+        )
 
         scaler = StandardScaler()
         X_tr = scaler.fit_transform(X_tr_comb)
@@ -887,21 +851,24 @@ def experiment3_disease_signal(
         clf.fit(X_tr, y_tr)
         proba = clf.predict_proba(X_te)[:, 1]
         auc_global = roc_auc_score(y_te, proba)
-        auc_records.append({"method": "EyeQC-LS on embeddings", "fold": fold_idx, "auc": auc_global})
+        auc_records.append(
+            {"method": "EyeQC-LS on embeddings", "fold": fold_idx, "auc": auc_global}
+        )
 
         for pb in np.unique(pb_te):
-            mask = (pb_te == pb)
+            mask = pb_te == pb
             if mask.sum() < 20 or len(np.unique(y_te[mask])) < 2:
                 continue
             auc_batch = roc_auc_score(y_te[mask], proba[mask])
-            auc_by_batch_records.append({
-                "method": "EyeQC-LS on embeddings",
-                "fold": fold_idx,
-                "pseudo_batch": int(pb),
-                "auc": auc_batch,
-            })
+            auc_by_batch_records.append(
+                {
+                    "method": "EyeQC-LS on embeddings",
+                    "fold": fold_idx,
+                    "pseudo_batch": int(pb),
+                    "auc": auc_batch,
+                }
+            )
 
-    # ---- Save metrics
     auc_df = pd.DataFrame(auc_records)
     auc_df.to_csv(OUTDIR / "disease_auc_summary.csv", index=False)
     print("Saved DR global AUC summary to disease_auc_summary.csv")
@@ -910,7 +877,7 @@ def experiment3_disease_signal(
     auc_batch_df.to_csv(OUTDIR / "disease_auc_by_pseudo_batch.csv", index=False)
     print("Saved DR per-pseudo-batch AUCs to disease_auc_by_pseudo_batch.csv")
 
-    # ---- Global forest plot
+    # Global forest plot
     stats_list = []
     for method in methods:
         vals = auc_df.loc[auc_df["method"] == method, "auc"].values
@@ -934,7 +901,7 @@ def experiment3_disease_signal(
     plt.close(fig)
     print(f"Saved DR global AUC forest plot to {outpath}")
 
-    # ---- Per-pseudo-batch line plot: AUC vs pseudo_batch
+    # Per-pseudo-batch line plot: AUC vs pseudo_batch
     fig, ax = plt.subplots(figsize=(5.0, 3.0))
 
     for method in methods:
@@ -958,13 +925,11 @@ def experiment3_disease_signal(
     ax.set_xlabel("Pseudo-batch (acquisition-style cluster)")
     ax.set_ylabel("AUC (referable DR)")
     ax.set_title(
-        "H3 – DR AUC by pseudo-batch (APTOS)\n"
-        "EyeQC-LS should reduce between-batch variability"
+        "H3 – DR AUC by pseudo-batch (APTOS)\n" "EyeQC-LS should reduce between-batch variability"
     )
     ax.set_xticks(sorted(auc_batch_df["pseudo_batch"].unique()))
     ax.set_ylim(0.4, 1.0)
 
-    # Legend outside
     ax.legend(
         loc="center left",
         bbox_to_anchor=(1.02, 0.5),
@@ -977,9 +942,8 @@ def experiment3_disease_signal(
     print(f"Saved DR per-pseudo-batch AUC plot to {outpath}")
 
 
-# -----------------------------------------------------------------------------
-# MAIN
-# -----------------------------------------------------------------------------
+# Entry point
+
 
 def main():
     global EYEQC_MASTER_CSV, FUNDUS_METRICS_CSV, APTOS_TRAIN_CSV, OUTDIR
@@ -1002,10 +966,8 @@ def main():
     merged, metrics = load_eyeqc_and_metrics()
     feature_sets = define_feature_sets(merged)
 
-    # Experiment 1: clustering by dataset pre/post harmonization
     experiment1_clustering(merged, feature_sets)
 
-    # Experiment 2: site separability (site-ID prediction AUC)
     experiment2_batch_separability(merged, feature_sets)
 
     # Experiment 3: DR disease signal preservation (APTOS, pseudo-sites)

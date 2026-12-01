@@ -1,0 +1,18 @@
+cff-version: 1.2.0
+message: If you use this code, please cite the thesis.
+title: "EyeQC thesis companion: analysis code and derived results"
+authors:
+  - family-names: Raghavan
+    given-names: Dharini
+repository-code: https://github.com/rdharini2001/EyeQC_Thesis
+license: MIT
+preferred-citation:
+  type: thesis
+  authors:
+    - family-names: Raghavan
+      given-names: Dharini
+  title: "EyeQC: An Explainable, Batch-Aware Vision Language Framework for Ophthalmic Image Quality Assessment and Downstream Analysis"
+  thesis-type: M.S. thesis
+  university: Georgia Institute of Technology
+  year: 2025
+  month: 12

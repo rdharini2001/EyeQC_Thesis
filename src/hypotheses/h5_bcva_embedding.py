@@ -1,18 +1,16 @@
 #!/usr/bin/env python3
-"""
-H5 - EyeQC-guided unimodal BCVA prediction from EyeCLIP embeddings
-(thesis Table 4.12): Baseline Ridge vs EyeQC-weighted Ridge vs EyeQC-gated
-mixture-of-experts, evaluated under GroupKFold (by participant) cross-
-validation and under synthetic embedding-space stress tests (clean /
-blur-like / occlusion-like).
+"""H5: EyeQC-guided unimodal BCVA prediction from EyeCLIP embeddings (thesis Section 4.5, Table 4.12).
+
+Compares a baseline Ridge model, an EyeQC-weighted Ridge model and an EyeQC-gated mixture of two
+Ridge experts. All three are evaluated with participant-grouped cross-validation, on clean
+embeddings and under two embedding-space stress tests (blur-like and occlusion-like noise).
 """
 
-import os, re, math, json, argparse, textwrap
+import re, json, argparse
 import sys
+
 if sys.stdout.encoding is None or sys.stdout.encoding.lower() != "utf-8":
-    # Windows consoles often default to a legacy codepage (e.g. cp1252) that
-    # cannot encode the Greek/math symbols (rho) used in this script's
-    # print() calls, crashing mid-run. Force UTF-8 stdout/stderr.
+    # Windows consoles cannot encode the Greek symbols printed by this script; force UTF-8.
     sys.stdout.reconfigure(encoding="utf-8")
     sys.stderr.reconfigure(encoding="utf-8")
 from pathlib import Path
@@ -27,18 +25,13 @@ from sklearn.model_selection import GroupKFold
 from sklearn.metrics import mean_absolute_error
 
 
-# ──────────────────────────────────────────────────────────────────────────────
-# Helpers
-# ──────────────────────────────────────────────────────────────────────────────
-
 def norm_stem(s: str) -> str:
     """Normalize a filename/path to a comparable stem (lowercase, strip ext, strip trailing .digits groups)."""
     if s is None:
         return ""
     s = str(s).lower()
-    s = Path(s).stem  # drop extension
-    # strip trailing ".<digits>" groups: ".2" or ".2.1" -> ""
-    s = re.sub(r'(?:\.\d+)+$', '', s)
+    s = Path(s).stem
+    s = re.sub(r"(?:\.\d+)+$", "", s)
     return s
 
 
@@ -75,7 +68,6 @@ def infer_label_col(df: pd.DataFrame):
 def ensure_logmar(df, col):
     """If values look decimal VA, convert to logMAR; otherwise return as-is."""
     s = pd.to_numeric(df[col], errors="coerce")
-    # If many values within (0.05, 1.4), treat as decimal VA and convert.
     if s.dropna().between(0.05, 1.4).mean() > 0.6:
         return -np.log10(s.clip(lower=1e-6))
     return s
@@ -99,19 +91,33 @@ def detect_embedding_cols(df: pd.DataFrame, exclude=None):
 
     numeric_cols = df.select_dtypes(include=[np.number]).columns.tolist()
 
-    pref = [c for c in df.columns
-            if c.lower().startswith(("emb", "feat", "clip", "eyeclip", "rep"))]
-    pref = [c for c in pref
-            if pd.api.types.is_float_dtype(df[c]) or pd.api.types.is_integer_dtype(df[c])]
+    pref = [
+        c for c in df.columns if c.lower().startswith(("emb", "feat", "clip", "eyeclip", "rep"))
+    ]
+    pref = [
+        c
+        for c in pref
+        if pd.api.types.is_float_dtype(df[c]) or pd.api.types.is_integer_dtype(df[c])
+    ]
     cand = [c for c in pref if c not in exclude]
     if len(cand) >= 32:
         return cand
 
     known = {
-        "EyeQC_composite", "EyeQC_optics", "EyeQC_fov", "EyeQC_color", "EyeQC_artifacts",
-        "logmar", "bcva_logmar", "va_logmar", "visual_acuity_logmar",
-        "bcva", "visual_acuity", "best_corrected_va",
-        "EyeQC_norm", "logmar_target"
+        "EyeQC_composite",
+        "EyeQC_optics",
+        "EyeQC_fov",
+        "EyeQC_color",
+        "EyeQC_artifacts",
+        "logmar",
+        "bcva_logmar",
+        "va_logmar",
+        "visual_acuity_logmar",
+        "bcva",
+        "visual_acuity",
+        "best_corrected_va",
+        "EyeQC_norm",
+        "logmar_target",
     }
     known |= exclude
     cand = [c for c in numeric_cols if c not in known]
@@ -120,10 +126,16 @@ def detect_embedding_cols(df: pd.DataFrame, exclude=None):
 
 def find_va_cols(va_df: pd.DataFrame):
     """Locate left/right logMAR columns; prefer 'final' if present."""
-    left = [c for c in va_df.columns
-            if "logmar" in c.lower() and "left" in c.lower() and "final" in c.lower()]
-    right = [c for c in va_df.columns
-             if "logmar" in c.lower() and "right" in c.lower() and "final" in c.lower()]
+    left = [
+        c
+        for c in va_df.columns
+        if "logmar" in c.lower() and "left" in c.lower() and "final" in c.lower()
+    ]
+    right = [
+        c
+        for c in va_df.columns
+        if "logmar" in c.lower() and "right" in c.lower() and "final" in c.lower()
+    ]
     if not left:
         left = [c for c in va_df.columns if "logmar" in c.lower() and "left" in c.lower()]
     if not right:
@@ -131,9 +143,8 @@ def find_va_cols(va_df: pd.DataFrame):
     return (left[0] if left else None), (right[0] if right else None)
 
 
-# stress settings for embeddings (simulate blur/occlusion)
 DEGRADE_SETTINGS = {
-    "clean": (0.0, 0.0),        # (noise sigma, occlusion fraction)
+    "clean": (0.0, 0.0),
     "blur_like": (0.15, 0.0),
     "occlusion_like": (0.15, 0.15),
 }
@@ -161,10 +172,6 @@ def prepare_stress(X, name, rng):
     sig, frac = DEGRADE_SETTINGS[name]
     return occlude(add_noise(X, sig, rng), frac, rng)
 
-
-# ──────────────────────────────────────────────────────────────────────────────
-# Models
-# ──────────────────────────────────────────────────────────────────────────────
 
 def train_predict_baseline_ridge(Xtr, ytr, Xte):
     m = Ridge(alpha=1.0, random_state=42).fit(Xtr, ytr)
@@ -197,10 +204,6 @@ def _rmse(a, b):
     return float(np.sqrt(((a - b) ** 2).mean()))
 
 
-# ──────────────────────────────────────────────────────────────────────────────
-# Plotting (matplotlib only, one metric per figure)
-# ──────────────────────────────────────────────────────────────────────────────
-
 def plot_metric_bars(agg, mean_name, std_name, ylab, outpath):
     models = sorted(agg["model"].unique())
     settings = ["clean", "blur_like", "occlusion_like"]
@@ -213,7 +216,6 @@ def plot_metric_bars(agg, mean_name, std_name, ylab, outpath):
         vals = sub[mean_name].values
         errs = sub[std_name].values
         ax.bar(xs, vals, width=width, label=m)
-        # label each bar
         if len(vals) == len(xs):
             ymax = max(vals) if np.isfinite(vals).any() else 0.0
             for x, v, e in zip(xs, vals, errs):
@@ -237,10 +239,6 @@ def plot_metric_bars(agg, mean_name, std_name, ylab, outpath):
     plt.close(fig)
 
 
-# ──────────────────────────────────────────────────────────────────────────────
-# Main
-# ──────────────────────────────────────────────────────────────────────────────
-
 def main():
     ap = argparse.ArgumentParser()
     ap.add_argument("--embeddings_csv", type=str, required=True)
@@ -253,18 +251,15 @@ def main():
     OUTDIR = Path(args.outdir)
     OUTDIR.mkdir(parents=True, exist_ok=True)
 
-    # Load CSVs
     emb_df = pd.read_csv(args.embeddings_csv, low_memory=False)
     eyeqc_df = pd.read_csv(args.eyeqc_csv, low_memory=False)
     va_df_raw = pd.read_csv(args.va_csv, low_memory=False)
 
-    # Build normalized merge keys for embeddings and EyeQC from path-like columns
     emb_path_col = get_path_col(emb_df)
     eyeqc_pathcol = get_path_col(eyeqc_df)
     add_merge_stem_from_col(emb_df, emb_path_col)
     add_merge_stem_from_col(eyeqc_df, eyeqc_pathcol)
 
-    # Ensure VA has _merge_stem. If participant-level, auto-build image-level VA.
     if "_merge_stem" not in va_df_raw.columns:
         pid_col = next(
             (c for c in va_df_raw.columns if "participant" in c.lower() and "id" in c.lower()),
@@ -278,10 +273,9 @@ def main():
         va2["participant_id"] = va2["participant_id"].astype(str)
         left_col, right_col = find_va_cols(va2)
 
-        # derive participant_id from embeddings (_merge_stem: <pid>_21015/21016_...)
         emb_ukb = emb_df[
-            emb_df["_merge_stem"].str.contains("21015") |
-            emb_df["_merge_stem"].str.contains("21016")
+            emb_df["_merge_stem"].str.contains("21015")
+            | emb_df["_merge_stem"].str.contains("21016")
         ].copy()
         emb_ukb["participant_id"] = emb_ukb["_merge_stem"].str.split("_", n=1, expand=True)[0]
 
@@ -290,9 +284,9 @@ def main():
             lv = row.get(left_col) if left_col else np.nan
             rv = row.get(right_col) if right_col else np.nan
             if "21015" in s and pd.notna(lv):
-                return lv   # left
+                return lv
             if "21016" in s and pd.notna(rv):
-                return rv   # right
+                return rv
             if pd.notna(lv):
                 return lv
             if pd.notna(rv):
@@ -310,16 +304,12 @@ def main():
         va_df = va_df_raw.copy()
         va_df["_merge_stem"] = va_df["_merge_stem"].astype(str).map(norm_stem)
 
-    # Merge everything
-    merged = (
-        emb_df.merge(eyeqc_df, on="_merge_stem", how="inner", suffixes=("", "_eyeqc"))
-              .merge(va_df, on="_merge_stem", how="inner", suffixes=("", "_va"))
+    merged = emb_df.merge(eyeqc_df, on="_merge_stem", how="inner", suffixes=("", "_eyeqc")).merge(
+        va_df, on="_merge_stem", how="inner", suffixes=("", "_va")
     )
 
-    # Derive participant_id from _merge_stem (<pid>_21015_...)
     merged["participant_id"] = merged["_merge_stem"].astype(str).str.split("_", n=1, expand=True)[0]
 
-    # Diagnostics
     diagnostics = {
         "emb_rows": int(emb_df.shape[0]),
         "eyeqc_rows": int(eyeqc_df.shape[0]),
@@ -330,15 +320,15 @@ def main():
     (OUTDIR / "diagnostics.json").write_text(json.dumps(diagnostics, indent=2))
 
     if merged.shape[0] == 0:
-        raise RuntimeError("No rows after merging on _merge_stem. Check stems and VA mapping logic.")
+        raise RuntimeError(
+            "No rows after merging on _merge_stem. Check stems and VA mapping logic."
+        )
 
-    # Label column
     label_col = infer_label_col(merged)
     if label_col is None:
         raise RuntimeError("Could not find a visual acuity column (logMAR).")
     merged["logmar_target"] = ensure_logmar(merged, label_col)
 
-    # EyeQC composite (use provided if exists, else average modules)
     eyeqc_candidates = [c for c in merged.columns if c.lower().startswith("eyeqc_composite")]
     if eyeqc_candidates:
         eyeqc_col = eyeqc_candidates[0]
@@ -353,22 +343,25 @@ def main():
             merged["EyeQC_composite"] = 0.5
             eyeqc_col = "EyeQC_composite"
 
-    # Global min-max normalization of EyeQC (unsupervised, quality-only)
     merged["EyeQC_norm"] = normalise_series(merged[eyeqc_col])
 
-    # Embedding features
-    exclude = {"_merge_stem", "participant_id", "EyeQC_norm", eyeqc_col,
-               "logmar_target", "_merge_raw"}
+    exclude = {
+        "_merge_stem",
+        "participant_id",
+        "EyeQC_norm",
+        eyeqc_col,
+        "logmar_target",
+        "_merge_raw",
+    }
     X_cols = detect_embedding_cols(merged, exclude=exclude)
     if len(X_cols) < 8:
-        raise RuntimeError(
-            f"Too few embedding columns ({len(X_cols)}). Check your embeddings CSV."
-        )
+        raise RuntimeError(f"Too few embedding columns ({len(X_cols)}). Check your embeddings CSV.")
 
-    # Final modeling dataframe
-    df = merged[
-        ["participant_id", "_merge_stem", eyeqc_col, "EyeQC_norm", "logmar_target"] + X_cols
-    ].dropna().reset_index(drop=True)
+    df = (
+        merged[["participant_id", "_merge_stem", eyeqc_col, "EyeQC_norm", "logmar_target"] + X_cols]
+        .dropna()
+        .reset_index(drop=True)
+    )
 
     if df.shape[0] < args.splits:
         raise RuntimeError(f"Not enough rows ({df.shape[0]}) for {args.splits}-fold CV.")
@@ -379,13 +372,10 @@ def main():
             f"Not enough unique participants ({n_participants}) for {args.splits}-fold GroupKFold."
         )
 
-    # Cross-validation + stress tests (GroupKFold by participant)
     gkf = GroupKFold(n_splits=args.splits)
     records = []
 
-    for fold, (tr_idx, te_idx) in enumerate(
-        gkf.split(df, groups=df["participant_id"]), start=1
-    ):
+    for fold, (tr_idx, te_idx) in enumerate(gkf.split(df, groups=df["participant_id"]), start=1):
         rng1 = np.random.default_rng(42 + fold)
         rng2 = np.random.default_rng(142 + fold)
 
@@ -405,39 +395,42 @@ def main():
         X_occ = prepare_stress(Xte0, "occlusion_like", rng2)
 
         for name, Xte in [("clean", X_clean), ("blur_like", X_blur), ("occlusion_like", X_occ)]:
-            # Baseline
             yhat = train_predict_baseline_ridge(Xtr, ytr, Xte)
-            records.append({
-                "fold": fold,
-                "model": "BaselineRidge",
-                "setting": name,
-                "MAE": mean_absolute_error(yte, yhat),
-                "RMSE": _rmse(yte, yhat),
-                "Spearman": stats.spearmanr(yte, yhat, nan_policy="omit")[0],
-            })
+            records.append(
+                {
+                    "fold": fold,
+                    "model": "BaselineRidge",
+                    "setting": name,
+                    "MAE": mean_absolute_error(yte, yhat),
+                    "RMSE": _rmse(yte, yhat),
+                    "Spearman": stats.spearmanr(yte, yhat, nan_policy="omit")[0],
+                }
+            )
 
-            # Weighted
             wtr = qtr + 1e-6
             yhat = train_predict_weighted_ridge(Xtr, ytr, wtr, Xte)
-            records.append({
-                "fold": fold,
-                "model": "EyeQCWeightedRidge",
-                "setting": name,
-                "MAE": mean_absolute_error(yte, yhat),
-                "RMSE": _rmse(yte, yhat),
-                "Spearman": stats.spearmanr(yte, yhat, nan_policy="omit")[0],
-            })
+            records.append(
+                {
+                    "fold": fold,
+                    "model": "EyeQCWeightedRidge",
+                    "setting": name,
+                    "MAE": mean_absolute_error(yte, yhat),
+                    "RMSE": _rmse(yte, yhat),
+                    "Spearman": stats.spearmanr(yte, yhat, nan_policy="omit")[0],
+                }
+            )
 
-            # MoE
             yhat = train_predict_gated_moe(Xtr, ytr, qtr, Xte, qte)
-            records.append({
-                "fold": fold,
-                "model": "EyeQCGatedMoE",
-                "setting": name,
-                "MAE": mean_absolute_error(yte, yhat),
-                "RMSE": _rmse(yte, yhat),
-                "Spearman": stats.spearmanr(yte, yhat, nan_policy="omit")[0],
-            })
+            records.append(
+                {
+                    "fold": fold,
+                    "model": "EyeQCGatedMoE",
+                    "setting": name,
+                    "MAE": mean_absolute_error(yte, yhat),
+                    "RMSE": _rmse(yte, yhat),
+                    "Spearman": stats.spearmanr(yte, yhat, nan_policy="omit")[0],
+                }
+            )
 
     metrics = pd.DataFrame.from_records(records)
     agg = (
@@ -456,11 +449,11 @@ def main():
     out_csv = OUTDIR / "cv_metrics.csv"
     agg.to_csv(out_csv, index=False)
 
-    # Plots
     plot_metric_bars(agg, "MAE_mean", "MAE_std", "MAE (logMAR)", OUTDIR / "bars_mae.png")
     plot_metric_bars(agg, "RMSE_mean", "RMSE_std", "RMSE (logMAR)", OUTDIR / "bars_rmse.png")
-    plot_metric_bars(agg, "Spearman_mean", "Spearman_std", "Spearman ρ",
-                     OUTDIR / "bars_spearman.png")
+    plot_metric_bars(
+        agg, "Spearman_mean", "Spearman_std", "Spearman ρ", OUTDIR / "bars_spearman.png"
+    )
 
     print("\n==== Cross-validated Summary (GroupKFold by participant) ====")
     print(agg.to_string(index=False))
@@ -470,4 +463,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-

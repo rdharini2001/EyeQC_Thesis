@@ -4,10 +4,11 @@ scipy
 scikit-learn
 scikit-image
 opencv-contrib-python
-matplotlib<3.9  # ax.boxplot(..., labels=...) is used throughout; removed in favor of tick_labels in 3.9+
+matplotlib<3.9      # several scripts pass labels= to boxplot, which newer releases renamed
 Pillow
 tqdm
 torch
 torchvision
-umap-learn
-pyarrow  # for reading data/master_tables/*.parquet
+umap-learn          # optional, for the UMAP panels in H3
+statsmodels         # optional, for the mixed-effects models in H2
+pyarrow             # for reading data/master_tables/*.parquet
