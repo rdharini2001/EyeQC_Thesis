@@ -1,0 +1,10 @@
+bin_m1,bin_m2,n,median_EyeQC_composite
+low,low,13689,0.24926442
+low,mid,13152,0.211774095
+low,high,16645,0.1941896
+mid,low,16775,0.30795062
+mid,mid,16570,0.272930815
+mid,high,10139,0.24350592
+high,low,13023,0.366849
+high,mid,13761,0.3201417
+high,high,16702,0.314422325

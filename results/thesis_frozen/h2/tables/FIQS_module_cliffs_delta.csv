@@ -1,0 +1,16 @@
+module,class_pair,cliffs_delta,n1,n2
+EyeQC_optics,Reject_vs_Usable,0.2384832658506825,547,866
+EyeQC_optics,Usable_vs_Good,-0.24017773072436746,866,986
+EyeQC_optics,Reject_vs_Good,-0.0510436791497788,547,986
+EyeQC_fov,Reject_vs_Usable,-0.22175122756500923,547,866
+EyeQC_fov,Usable_vs_Good,-0.012142278269912727,866,986
+EyeQC_fov,Reject_vs_Good,-0.17714177646094686,547,986
+EyeQC_color,Reject_vs_Usable,0.33451410380365715,547,866
+EyeQC_color,Usable_vs_Good,-0.0320632035564883,866,986
+EyeQC_color,Reject_vs_Good,0.28350100678233847,547,986
+EyeQC_artifacts,Reject_vs_Usable,-0.3238491709978003,547,866
+EyeQC_artifacts,Usable_vs_Good,-0.1216499819645944,866,986
+EyeQC_artifacts,Reject_vs_Good,-0.3650040234211317,547,986
+EyeQC_semantic,Reject_vs_Usable,0.17204065002892113,547,866
+EyeQC_semantic,Usable_vs_Good,-0.301952508326736,866,986
+EyeQC_semantic,Reject_vs_Good,-0.155300347460424,547,986

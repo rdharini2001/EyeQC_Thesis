@@ -1,0 +1,7 @@
+curriculum,domain,n_images,MAE_logMAR
+random,UKB_internal,138,0.0647941305078026
+random,AREDS_external,308,0.6118680180034697
+easy_to_hard,UKB_internal,138,0.08757965057656385
+easy_to_hard,AREDS_external,308,0.5969763338695232
+hard_to_easy,UKB_internal,138,0.06381419823869414
+hard_to_easy,AREDS_external,308,0.5548211146698794

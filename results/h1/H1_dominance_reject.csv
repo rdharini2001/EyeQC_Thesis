@@ -1,0 +1,4 @@
+,n_sites,n_eyeqc_better,n_eyeqc_worse,n_tied,median_delta_auc
+tenengrad,12.0,12.0,0.0,0.0,0.06613728836193877
+entropy,12.0,12.0,0.0,0.0,0.2703793014708115
+fundus_fill_ratio,12.0,12.0,0.0,0.0,0.49662287045561915

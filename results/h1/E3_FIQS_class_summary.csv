@@ -1,0 +1,4 @@
+dataset,class,n,median
+FIQS,Reject,514,0.18713438999999998
+FIQS,Usable,794,0.152251205
+FIQS,Good,938,0.20969858

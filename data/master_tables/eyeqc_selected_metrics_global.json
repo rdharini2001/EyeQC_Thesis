@@ -1,0 +1,128 @@
+{
+  "selected_metric_cols_harm": [
+    "g_mean_harm",
+    "glcm_contrast_mean_harm",
+    "intensity_mean_harm",
+    "tenengrad_harm",
+    "b_mean_harm",
+    "laplacian_var_harm",
+    "r_mean_harm",
+    "illumination_nonuniformity_harm",
+    "intensity_std_harm",
+    "dark_border_ratio_harm",
+    "glcm_homogeneity_mean_harm",
+    "radial_vignetting_harm",
+    "entropy_harm",
+    "color_cast_rg_harm",
+    "glcm_energy_mean_harm",
+    "fundus_fill_ratio_harm",
+    "color_cast_rb_harm",
+    "edge_density_harm",
+    "glcm_correlation_mean_harm",
+    "saturation_fraction_harm"
+  ],
+  "selected_metric_base": [
+    "g_mean",
+    "glcm_contrast_mean",
+    "intensity_mean",
+    "tenengrad",
+    "b_mean",
+    "laplacian_var",
+    "r_mean",
+    "illumination_nonuniformity",
+    "intensity_std",
+    "dark_border_ratio",
+    "glcm_homogeneity_mean",
+    "radial_vignetting",
+    "entropy",
+    "color_cast_rg",
+    "glcm_energy_mean",
+    "fundus_fill_ratio",
+    "color_cast_rb",
+    "edge_density",
+    "glcm_correlation_mean",
+    "saturation_fraction"
+  ],
+  "correlations": [
+    {
+      "name": "g_mean_harm",
+      "r": 0.6953475787149591
+    },
+    {
+      "name": "glcm_contrast_mean_harm",
+      "r": 0.6482138135846012
+    },
+    {
+      "name": "intensity_mean_harm",
+      "r": 0.6405021850868102
+    },
+    {
+      "name": "tenengrad_harm",
+      "r": 0.6254977683906798
+    },
+    {
+      "name": "b_mean_harm",
+      "r": 0.5883146192463075
+    },
+    {
+      "name": "laplacian_var_harm",
+      "r": 0.4734219274387011
+    },
+    {
+      "name": "r_mean_harm",
+      "r": 0.4192925390693348
+    },
+    {
+      "name": "illumination_nonuniformity_harm",
+      "r": -0.2642742380198706
+    },
+    {
+      "name": "intensity_std_harm",
+      "r": 0.2220473890296326
+    },
+    {
+      "name": "dark_border_ratio_harm",
+      "r": -0.21782354208862764
+    },
+    {
+      "name": "glcm_homogeneity_mean_harm",
+      "r": -0.20904513128866012
+    },
+    {
+      "name": "radial_vignetting_harm",
+      "r": 0.1568353651744384
+    },
+    {
+      "name": "entropy_harm",
+      "r": 0.11075035030456558
+    },
+    {
+      "name": "color_cast_rg_harm",
+      "r": -0.08635241986687074
+    },
+    {
+      "name": "glcm_energy_mean_harm",
+      "r": -0.0825239768225625
+    },
+    {
+      "name": "fundus_fill_ratio_harm",
+      "r": 0.041679712162217455
+    },
+    {
+      "name": "color_cast_rb_harm",
+      "r": 0.029872910164031395
+    },
+    {
+      "name": "edge_density_harm",
+      "r": -0.019592873649206106
+    },
+    {
+      "name": "glcm_correlation_mean_harm",
+      "r": 0.01893061642753055
+    },
+    {
+      "name": "saturation_fraction_harm",
+      "r": -0.011376310637714493
+    }
+  ]
+}

@@ -1,0 +1,16 @@
+method,fold,auc
+Raw (metrics+emb),0,0.9420549581839904
+ComBat-LS on metrics,0,0.9411084733665379
+EyeQC-LS on embeddings,0,0.9339167403683533
+Raw (metrics+emb),1,0.9421868454126519
+ComBat-LS on metrics,1,0.9410696830051668
+EyeQC-LS on embeddings,1,0.9379043895172927
+Raw (metrics+emb),2,0.9268025880929107
+ComBat-LS on metrics,2,0.9275396049589598
+EyeQC-LS on embeddings,2,0.9269499914661204
+Raw (metrics+emb),3,0.9341140426590774
+ComBat-LS on metrics,3,0.9363846315347469
+EyeQC-LS on embeddings,3,0.9337796751191669
+Raw (metrics+emb),4,0.9308833603188441
+ComBat-LS on metrics,4,0.9314438286212479
+EyeQC-LS on embeddings,4,0.9263295553618134

@@ -1,0 +1,55 @@
+{
+  "inputs": {
+    "MASTER_CSV": "F:/EyeQC/metrics_2/eyeqc_master_modules.csv",
+    "FIQS_CSV": "F:/EyeQC/metrics/FIQS_labels.csv"
+  },
+  "designs": {
+    "reject_vs_rest": "Reject=bottom 15% on Qclassic01_norm",
+    "middle_slice": "Only 40\u201360% band on Qclassic01_norm, labels by in-band median"
+  },
+  "kendalls_W": {
+    "reject_vs_rest": 0.0,
+    "middle_slice": 0.0
+  },
+  "threshold_transfer": {
+    "source_dataset": "EYEPEACS",
+    "eyeqc_threshold_ROC": -Infinity,
+    "eyeqc_threshold_quantile": 0.20599208200000002
+  },
+  "figs": [
+    "E1_forest_EyeQC_composite.png",
+    "E1_forest_entropy.png",
+    "E1_forest_fundus_fill_ratio.png",
+    "E1_forest_tenengrad.png",
+    "E1_middle_forest_EyeQC_composite.png",
+    "E1_middle_forest_entropy.png",
+    "E1_middle_forest_fundus_fill_ratio.png",
+    "E1_middle_forest_tenengrad.png",
+    "E1_threshold_transfer_eyeqc.png",
+    "E1_threshold_transfer_eyeqc_quantile.png",
+    "E3_EyeQC_median_by_class_per_site.png",
+    "E3_FIQS_site_FIQS_EyeQC_by_class.png",
+    "E3_MOS_vs_EyeQC_deciles.png",
+    "H1_deltaAUC_middle.png",
+    "H1_deltaAUC_reject.png",
+    "H1_forest_2x2_reject.png",
+    "H1_heatmap_middle.png",
+    "H1_heatmap_reject.png"
+  ],
+  "csvs": [
+    "E1_kendallsW_summary.csv",
+    "E1_middle_slice_auc.csv",
+    "E1_ranks_middle.csv",
+    "E1_ranks_reject.csv",
+    "E1_reject_vs_rest_auc.csv",
+    "E1_threshold_transfer_eyeqc.csv",
+    "E1_threshold_transfer_eyeqc_quantile.csv",
+    "E3_FIQS_class_summary.csv",
+    "E3_monotonicity_stats.csv",
+    "E3_sitewise_spearman_eyeqc_mos.csv",
+    "H1_deltaAUC_middle_summary.csv",
+    "H1_deltaAUC_reject_summary.csv",
+    "H1_dominance_middle.csv",
+    "H1_dominance_reject.csv"
+  ]
+}

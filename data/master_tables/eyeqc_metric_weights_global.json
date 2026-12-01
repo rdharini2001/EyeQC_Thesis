@@ -1,0 +1,23 @@
+{
+  "g_mean_harm": 0.02003442868590355,
+  "glcm_contrast_mean_harm": 0.019532179459929466,
+  "intensity_mean_harm": 0.025613266974687576,
+  "tenengrad_harm": 0.018096664920449257,
+  "b_mean_harm": 0.018485993146896362,
+  "laplacian_var_harm": 0.00015065840852912515,
+  "r_mean_harm": 0.05410720407962799,
+  "illumination_nonuniformity_harm": 0.006173422560095787,
+  "intensity_std_harm": 0.01655198447406292,
+  "dark_border_ratio_harm": -0.0049327765591442585,
+  "glcm_homogeneity_mean_harm": 0.009893232025206089,
+  "radial_vignetting_harm": -0.0006267018616199493,
+  "entropy_harm": 0.0068411375395953655,
+  "color_cast_rg_harm": -0.02719551883637905,
+  "glcm_energy_mean_harm": -0.0024548822548240423,
+  "fundus_fill_ratio_harm": 0.0006202402291819453,
+  "color_cast_rb_harm": -0.018880462273955345,
+  "edge_density_harm": -0.0008711854461580515,
+  "glcm_correlation_mean_harm": -0.012063572183251381,
+  "saturation_fraction_harm": 0.003581040306016803,
+  "intercept_": 0.34996625781059265
+}

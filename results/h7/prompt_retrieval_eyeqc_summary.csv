@@ -1,0 +1,46 @@
+prompt_id,prompt_text,method,k,mean_eyeqc_topk
+good_quality_macula_centered,Good-quality macula-centered color fundus photograph with clear foveal reflex.,baseline,5,0.1165049821138382
+good_quality_macula_centered,Good-quality macula-centered color fundus photograph with clear foveal reflex.,baseline,10,0.11735476553440094
+good_quality_macula_centered,Good-quality macula-centered color fundus photograph with clear foveal reflex.,baseline,20,0.11120365560054779
+good_quality_macula_centered,Good-quality macula-centered color fundus photograph with clear foveal reflex.,eyeqc_weighted,5,0.41212406754493713
+good_quality_macula_centered,Good-quality macula-centered color fundus photograph with clear foveal reflex.,eyeqc_weighted,10,0.39609116315841675
+good_quality_macula_centered,Good-quality macula-centered color fundus photograph with clear foveal reflex.,eyeqc_weighted,20,0.3633519113063812
+good_quality_macula_centered,Good-quality macula-centered color fundus photograph with clear foveal reflex.,eyeqc_gated,5,0.3862927258014679
+good_quality_macula_centered,Good-quality macula-centered color fundus photograph with clear foveal reflex.,eyeqc_gated,10,0.2742587924003601
+good_quality_macula_centered,Good-quality macula-centered color fundus photograph with clear foveal reflex.,eyeqc_gated,20,0.24588854610919952
+poor_quality_blurred,Low-quality blurred fundus image with poor focus and reduced contrast.,baseline,5,0.07403279840946198
+poor_quality_blurred,Low-quality blurred fundus image with poor focus and reduced contrast.,baseline,10,0.08786867558956146
+poor_quality_blurred,Low-quality blurred fundus image with poor focus and reduced contrast.,baseline,20,0.10743796825408936
+poor_quality_blurred,Low-quality blurred fundus image with poor focus and reduced contrast.,eyeqc_weighted,5,0.41212406754493713
+poor_quality_blurred,Low-quality blurred fundus image with poor focus and reduced contrast.,eyeqc_weighted,10,0.3917925953865051
+poor_quality_blurred,Low-quality blurred fundus image with poor focus and reduced contrast.,eyeqc_weighted,20,0.3633519113063812
+poor_quality_blurred,Low-quality blurred fundus image with poor focus and reduced contrast.,eyeqc_gated,5,0.3862927258014679
+poor_quality_blurred,Low-quality blurred fundus image with poor focus and reduced contrast.,eyeqc_gated,10,0.2742587924003601
+poor_quality_blurred,Low-quality blurred fundus image with poor focus and reduced contrast.,eyeqc_gated,20,0.24588854610919952
+media_opacity_underexposed,"Fundus photograph with media opacity, underexposure, and hazy view of the retina.",baseline,5,0.15275999903678894
+media_opacity_underexposed,"Fundus photograph with media opacity, underexposure, and hazy view of the retina.",baseline,10,0.14579042792320251
+media_opacity_underexposed,"Fundus photograph with media opacity, underexposure, and hazy view of the retina.",baseline,20,0.12565504014492035
+media_opacity_underexposed,"Fundus photograph with media opacity, underexposure, and hazy view of the retina.",eyeqc_weighted,5,0.41212406754493713
+media_opacity_underexposed,"Fundus photograph with media opacity, underexposure, and hazy view of the retina.",eyeqc_weighted,10,0.39256933331489563
+media_opacity_underexposed,"Fundus photograph with media opacity, underexposure, and hazy view of the retina.",eyeqc_weighted,20,0.3633519113063812
+media_opacity_underexposed,"Fundus photograph with media opacity, underexposure, and hazy view of the retina.",eyeqc_gated,5,0.3862927258014679
+media_opacity_underexposed,"Fundus photograph with media opacity, underexposure, and hazy view of the retina.",eyeqc_gated,10,0.2742587924003601
+media_opacity_underexposed,"Fundus photograph with media opacity, underexposure, and hazy view of the retina.",eyeqc_gated,20,0.24588854610919952
+widefield_periphery,Widefield ultra-widefield fundus image showing peripheral retina.,baseline,5,0.124542236328125
+widefield_periphery,Widefield ultra-widefield fundus image showing peripheral retina.,baseline,10,0.12013324350118637
+widefield_periphery,Widefield ultra-widefield fundus image showing peripheral retina.,baseline,20,0.12270496785640717
+widefield_periphery,Widefield ultra-widefield fundus image showing peripheral retina.,eyeqc_weighted,5,0.41189566254615784
+widefield_periphery,Widefield ultra-widefield fundus image showing peripheral retina.,eyeqc_weighted,10,0.3940046429634094
+widefield_periphery,Widefield ultra-widefield fundus image showing peripheral retina.,eyeqc_weighted,20,0.3633519113063812
+widefield_periphery,Widefield ultra-widefield fundus image showing peripheral retina.,eyeqc_gated,5,0.3862927258014679
+widefield_periphery,Widefield ultra-widefield fundus image showing peripheral retina.,eyeqc_gated,10,0.2742587924003601
+widefield_periphery,Widefield ultra-widefield fundus image showing peripheral retina.,eyeqc_gated,20,0.24588854610919952
+laser_scars_pdr,Fundus image with panretinal photocoagulation laser scars from proliferative diabetic retinopathy.,baseline,5,0.12610837817192078
+laser_scars_pdr,Fundus image with panretinal photocoagulation laser scars from proliferative diabetic retinopathy.,baseline,10,0.14777788519859314
+laser_scars_pdr,Fundus image with panretinal photocoagulation laser scars from proliferative diabetic retinopathy.,baseline,20,0.13259389996528625
+laser_scars_pdr,Fundus image with panretinal photocoagulation laser scars from proliferative diabetic retinopathy.,eyeqc_weighted,5,0.41305485367774963
+laser_scars_pdr,Fundus image with panretinal photocoagulation laser scars from proliferative diabetic retinopathy.,eyeqc_weighted,10,0.39465588331222534
+laser_scars_pdr,Fundus image with panretinal photocoagulation laser scars from proliferative diabetic retinopathy.,eyeqc_weighted,20,0.3633519113063812
+laser_scars_pdr,Fundus image with panretinal photocoagulation laser scars from proliferative diabetic retinopathy.,eyeqc_gated,5,0.3862927258014679
+laser_scars_pdr,Fundus image with panretinal photocoagulation laser scars from proliferative diabetic retinopathy.,eyeqc_gated,10,0.2742587924003601
+laser_scars_pdr,Fundus image with panretinal photocoagulation laser scars from proliferative diabetic retinopathy.,eyeqc_gated,20,0.24588856101036072

@@ -1,0 +1,4 @@
+method,Brier_overall
+Raw (metrics+emb),0.10104358428801402
+ComBat-LS on metrics,0.10123604495086976
+EyeQC-LS on embeddings,0.1027899245161977

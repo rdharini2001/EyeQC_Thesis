@@ -1,0 +1,11 @@
+target,module,rel_importance
+EyeQC_composite,EyeQC_optics,0.049159395889516594
+EyeQC_composite,EyeQC_fov,2.0190741016849337e-05
+EyeQC_composite,EyeQC_color,0.0006071487918735812
+EyeQC_composite,EyeQC_artifacts,0.00024966893093604893
+EyeQC_composite,EyeQC_semantic,0.949963595646657
+Qclassic01_norm,EyeQC_optics,0.08205006993586407
+Qclassic01_norm,EyeQC_fov,0.0004497133847867943
+Qclassic01_norm,EyeQC_color,0.004057608414504103
+Qclassic01_norm,EyeQC_artifacts,0.00046854997402819655
+Qclassic01_norm,EyeQC_semantic,0.9129740582908169

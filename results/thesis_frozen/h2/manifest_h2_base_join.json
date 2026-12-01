@@ -1,0 +1,44 @@
+{
+  "n_rows": 130762,
+  "modules_used": [
+    "EyeQC_optics",
+    "EyeQC_fov",
+    "EyeQC_color",
+    "EyeQC_artifacts",
+    "EyeQC_semantic"
+  ],
+  "n_metrics": 1091,
+  "figures": [
+    "._corrmap_pearson_EyeQC_artifacts.png",
+    "._corrmap_pearson_EyeQC_color.png",
+    "._corrmap_pearson_EyeQC_fov.png",
+    "._corrmap_pearson_EyeQC_optics.png",
+    "._corrmap_pearson_EyeQC_semantic.png",
+    "._corrmap_spearman_EyeQC_artifacts.png",
+    "._corrmap_spearman_EyeQC_color.png",
+    "._corrmap_spearman_EyeQC_fov.png",
+    "._corrmap_spearman_EyeQC_optics.png",
+    "._corrmap_spearman_EyeQC_semantic.png",
+    "._module_module_corrmatrix.png",
+    "corrmap_pearson_EyeQC_artifacts.png",
+    "corrmap_pearson_EyeQC_color.png",
+    "corrmap_pearson_EyeQC_fov.png",
+    "corrmap_pearson_EyeQC_optics.png",
+    "corrmap_pearson_EyeQC_semantic.png",
+    "corrmap_spearman_EyeQC_artifacts.png",
+    "corrmap_spearman_EyeQC_color.png",
+    "corrmap_spearman_EyeQC_fov.png",
+    "corrmap_spearman_EyeQC_optics.png",
+    "corrmap_spearman_EyeQC_semantic.png",
+    "module_module_corrmatrix.png"
+  ],
+  "tables": [
+    "._module_metric_correlation_pearson.csv",
+    "._module_metric_correlation_spearman.csv",
+    "._module_module_correlation_pearson.csv",
+    "module_metric_correlation_pearson.csv",
+    "module_metric_correlation_spearman.csv",
+    "module_module_correlation_pearson.csv"
+  ],
+  "montages": []
+}

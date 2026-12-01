@@ -1,0 +1,46 @@
+method,fold,pseudo_batch,auc
+Raw (metrics+emb),0,0,0.8551183269124931
+Raw (metrics+emb),0,1,0.9475413201929987
+Raw (metrics+emb),0,2,0.8666035950804163
+ComBat-LS on metrics,0,0,0.8479636763896533
+ComBat-LS on metrics,0,1,0.9502874448208602
+ComBat-LS on metrics,0,2,0.8330179754020813
+EyeQC-LS on embeddings,0,0,0.829664281783159
+EyeQC-LS on embeddings,0,1,0.9478492967867775
+EyeQC-LS on embeddings,0,2,0.8481551561021761
+Raw (metrics+emb),1,0,0.9070403280929596
+Raw (metrics+emb),1,1,0.9291832934291036
+Raw (metrics+emb),1,2,0.8237500000000001
+ComBat-LS on metrics,1,0,0.896514012303486
+ComBat-LS on metrics,1,1,0.9303272146847565
+ComBat-LS on metrics,1,2,0.8325
+EyeQC-LS on embeddings,1,0,0.9052631578947369
+EyeQC-LS on embeddings,1,1,0.9273743016759777
+EyeQC-LS on embeddings,1,2,0.761875
+Raw (metrics+emb),2,0,0.8450638792102205
+Raw (metrics+emb),2,1,0.9203445139891937
+Raw (metrics+emb),2,2,0.954045954045954
+ComBat-LS on metrics,2,0,0.8462253193960512
+ComBat-LS on metrics,2,1,0.920424757930776
+ComBat-LS on metrics,2,2,0.9515484515484516
+EyeQC-LS on embeddings,2,0,0.8530778164924507
+EyeQC-LS on embeddings,2,1,0.9191141068849302
+EyeQC-LS on embeddings,2,2,0.9725274725274725
+Raw (metrics+emb),3,0,0.8606837606837606
+Raw (metrics+emb),3,1,0.932052589822056
+Raw (metrics+emb),3,2,0.9585798816568047
+ComBat-LS on metrics,3,0,0.8705128205128205
+ComBat-LS on metrics,3,1,0.935566133968038
+ComBat-LS on metrics,3,2,0.9236148466917699
+EyeQC-LS on embeddings,3,0,0.8733974358974359
+EyeQC-LS on embeddings,3,1,0.9314575541199138
+EyeQC-LS on embeddings,3,2,0.9408284023668638
+Raw (metrics+emb),4,0,0.8519696969696969
+Raw (metrics+emb),4,1,0.9409926373218921
+Raw (metrics+emb),4,2,0.7899038461538461
+ComBat-LS on metrics,4,0,0.8681818181818182
+ComBat-LS on metrics,4,1,0.9454155410773875
+ComBat-LS on metrics,4,2,0.8043269230769231
+EyeQC-LS on embeddings,4,0,0.8734848484848485
+EyeQC-LS on embeddings,4,1,0.9396948990942317
+EyeQC-LS on embeddings,4,2,0.7677884615384616

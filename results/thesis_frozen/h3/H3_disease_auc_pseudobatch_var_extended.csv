@@ -1,0 +1,4 @@
+method,mean_across_pseudo_batches,sd_across_pseudo_batches
+Raw (metrics+emb),0.8921915749040931,0.03695529236057919
+ComBat-LS on metrics,0.8904284623989915,0.039846762782397314
+EyeQC-LS on embeddings,0.8861034794432957,0.040932557492755456

@@ -1,0 +1,14 @@
+{
+  "AI_READI": "AI_READI/images",
+  "AREDS": "AREDS/images",
+  "UKB": ["UKB/images"],
+  "MESSIDOR": "MESSIDOR/images",
+  "APTOS": "APTOS/images",
+  "EyePACS": ["EyePACS/train", "EyePACS/test"],
+  "FIQS": "FIQSDataset/images",
+  "MSHF": "MSHF/images",
+  "Real_Fundus": "Real_Fundus/images",
+  "REFUGE2": "REFUGE2/images",
+  "RFMiD": "RFMiD/images",
+  "ORD": "ORD/images"
+}
